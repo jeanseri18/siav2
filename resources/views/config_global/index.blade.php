@@ -17,10 +17,14 @@
                 <i class="fas fa-cogs me-2"></i>Liste des Configurations
             </h2>
             <div class="app-card-actions">
+                @if(auth()->user()->hasPermission('config-global.export.pdf'))
                 <x-export-pdf-button :route="route('liste.export.pdf', 'config_global')" />
+                @endif
+                @if(auth()->user()->hasPermission('config-global.create'))
                 <a href="{{ route('config-global.create') }}" class="app-btn app-btn-primary app-btn-icon">
                     <i class="fas fa-plus"></i> Ajouter
                 </a>
+                @endif
             </div>
         </div>
 
@@ -74,7 +78,7 @@
                             <td>{{ $config->rccm ?? 'N/A' }}</td>
                             <td>
                                 @if ($config->logo)
-                                    <img src="{{ asset('storage/' . $config->logo) }}" width="50" alt="Logo" class="img-fluid" style="border-radius: var(--border-radius-sm);">
+                                    <img src="{{ \App\Support\PdfBranding::logoPublicUrl($config->logo) }}" width="50" alt="Logo" class="img-fluid" style="border-radius: var(--border-radius-sm);">
                                 @else
                                     <span class="app-badge app-badge-light">Aucun logo</span>
                                 @endif
@@ -97,7 +101,8 @@
                                             </a>
                                         </li>
                                         <li><hr class="dropdown-divider"></li>
-                                        <li>
+                                        @if(auth()->user()->hasPermission('config-global.destroy'))
+                                    <li>
                                             <form action="{{ route('config-global.destroy', $config) }}" method="POST" class="delete-form">
                                                 @csrf
                                                 @method('DELETE')
@@ -106,6 +111,7 @@
                                                 </button>
                                             </form>
                                         </li>
+                                    @endif
                                     </ul>
                                 </div>
                             </td>

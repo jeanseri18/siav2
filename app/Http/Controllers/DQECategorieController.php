@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\CategorieRubrique;
+use App\Models\DQE;
+use App\Models\DQELigne;
 use App\Models\SousCategorieRubrique;
 use App\Models\Rubrique;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class DQECategorieController extends Controller
 {
@@ -250,15 +253,15 @@ class DQECategorieController extends Controller
             ], 404);
         }
         
-        // Vérifier s'il y a des sous-catégories
-        if ($categorie->sousCategories()->count() > 0) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Impossible de supprimer la catégorie car elle contient des sous-catégories.'
-            ], 400);
-        }
-        
-        $categorie->delete();
+        $sousCategories = $categorie->sousCategories()->with('rubriques')->get();
+        $rubriqueIds = $sousCategories->flatMap(fn ($sous) => $sous->rubriques->pluck('id'))->filter()->values();
+
+        DB::transaction(function () use ($categorie, $sousCategories, $rubriqueIds) {
+            $this->supprimerLignesDesRubriques($rubriqueIds);
+            Rubrique::whereIn('id', $rubriqueIds)->delete();
+            SousCategorieRubrique::whereIn('id', $sousCategories->pluck('id'))->delete();
+            $categorie->delete();
+        });
         
         return response()->json([
             'success' => true,
@@ -282,15 +285,19 @@ class DQECategorieController extends Controller
         
         $request->validate([
             'nom' => 'required|string|max:255',
-            'categorie_id' => 'required|exists:categorierubriques,id',
+            'categorie_id' => 'nullable|exists:categorierubriques,id',
             'id_qe' => 'nullable|exists:dqes,id',
         ]);
-        
-        $sousCategorie->update([
-            'nom' => $request->nom,
-            'id_session' => $request->categorie_id,
-            'id_qe' => $request->id_qe,
-        ]);
+
+        $payload = ['nom' => $request->nom];
+        if ($request->filled('categorie_id')) {
+            $payload['id_session'] = $request->categorie_id;
+        }
+        if ($request->exists('id_qe')) {
+            $payload['id_qe'] = $request->id_qe;
+        }
+
+        $sousCategorie->update($payload);
         
         return response()->json([
             'success' => true,
@@ -318,15 +325,13 @@ class DQECategorieController extends Controller
             ], 404);
         }
         
-        // Vérifier s'il y a des rubriques
-        if ($sousCategorie->rubriques()->count() > 0) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Impossible de supprimer la sous-catégorie car elle contient des rubriques.'
-            ], 400);
-        }
-        
-        $sousCategorie->delete();
+        $rubriqueIds = $sousCategorie->rubriques()->pluck('id');
+
+        DB::transaction(function () use ($sousCategorie, $rubriqueIds) {
+            $this->supprimerLignesDesRubriques($rubriqueIds);
+            Rubrique::whereIn('id', $rubriqueIds)->delete();
+            $sousCategorie->delete();
+        });
         
         return response()->json([
             'success' => true,
@@ -350,15 +355,19 @@ class DQECategorieController extends Controller
         
         $request->validate([
             'nom' => 'required|string|max:255',
-            'sous_categorie_id' => 'required|exists:souscategorierubriques,id',
+            'sous_categorie_id' => 'nullable|exists:souscategorierubriques,id',
             'id_qe' => 'nullable|exists:dqes,id',
         ]);
-        
-        $rubrique->update([
-            'nom' => $request->nom,
-            'id_soussession' => $request->sous_categorie_id,
-            'id_qe' => $request->id_qe,
-        ]);
+
+        $payload = ['nom' => $request->nom];
+        if ($request->filled('sous_categorie_id')) {
+            $payload['id_soussession'] = $request->sous_categorie_id;
+        }
+        if ($request->exists('id_qe')) {
+            $payload['id_qe'] = $request->id_qe;
+        }
+
+        $rubrique->update($payload);
         
         return response()->json([
             'success' => true,
@@ -386,20 +395,33 @@ class DQECategorieController extends Controller
             ], 404);
         }
         
-        // Vérifier s'il y a des BPU
-        if ($rubrique->bpus()->count() > 0) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Impossible de supprimer la rubrique car elle contient des BPU.'
-            ], 400);
-        }
-        
-        $rubrique->delete();
+        DB::transaction(function () use ($rubrique) {
+            $this->supprimerLignesDesRubriques(collect([$rubrique->id]));
+            $rubrique->delete();
+        });
         
         return response()->json([
             'success' => true,
             'message' => 'Rubrique supprimée avec succès.'
         ]);
+    }
+
+    /**
+     * Supprime uniquement les lignes DQE des rubriques indiquées, puis recalcule leurs DQE.
+     */
+    private function supprimerLignesDesRubriques($rubriqueIds): void
+    {
+        $ids = collect($rubriqueIds)->filter()->unique()->values();
+        if ($ids->isEmpty()) {
+            return;
+        }
+
+        $dqeIds = DQELigne::whereIn('id_rubrique', $ids)->pluck('dqe_id')->unique();
+        DQELigne::whereIn('id_rubrique', $ids)->delete();
+
+        foreach ($dqeIds as $dqeId) {
+            DQE::find($dqeId)?->updateTotals();
+        }
     }
 
     /**

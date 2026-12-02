@@ -2,255 +2,228 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Demande de Dépense #{{ $demande->id }}</title>
+    <title>Fiche d'expression de besoin #{{ $demande->id }}</title>
     <style>
-        body {
-            font-family: Arial, sans-serif;
-            margin: 0;
-            padding: 20px;
-            color: #333;
-        }
-        .header {
-            text-align: center;
-            margin-bottom: 30px;
-        }
-        .logo {
-            display: inline-block;
-            border: 0;
-            margin-bottom: 10px;
-        }
-        .title {
-            font-size: 22px;
-            font-weight: bold;
-            margin-bottom: 5px;
-        }
-        .subtitle {
-            font-size: 16px;
-            margin-bottom: 20px;
-        }
-        .info-section {
-            margin-bottom: 20px;
-        }
-        .info-row {
-            display: flex;
-            margin-bottom: 10px;
-        }
-        .info-label {
-            font-weight: bold;
-            width: 150px;
-        }
-        .info-value {
-            flex: 1;
-        }
-        .status {
-            display: inline-block;
-            padding: 5px 10px;
-            border-radius: 4px;
-            font-weight: bold;
-            text-transform: uppercase;
-            font-size: 12px;
-        }
-        .status-pending {
-            background-color: #FFF3CD;
-            color: #856404;
-        }
-        .status-approved {
-            background-color: #D4EDDA;
-            color: #155724;
-        }
-        .status-rejected {
-            background-color: #F8D7DA;
-            color: #721C24;
-        }
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 20px;
-        }
-        th, td {
-            border: 1px solid #ddd;
-            padding: 8px;
-            text-align: left;
-        }
-        th {
-            background-color: #f2f2f2;
-        }
-        .total-row {
-            font-weight: bold;
-        }
-        .footer {
-            margin-top: 50px;
-            text-align: center;
-            font-size: 12px;
-            color: #777;
-        }
+        @page { margin: 12mm 10mm; }
+        body { font-family: DejaVu Sans, Arial, sans-serif; font-size: 10px; color: #111; margin: 0; }
+        table { width: 100%; border-collapse: collapse; }
+        .header-table td { vertical-align: top; border: none; padding: 0 4px; }
+        .logo { display: inline-block; border: 0; }
+        .doc-title { text-align: center; font-size: 14px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; }
+        .company-name { text-align: center; font-size: 11px; font-weight: bold; margin-top: 2px; }
+        .company-addr { text-align: center; font-size: 9px; color: #333; margin-top: 2px; }
+        .contact-right { text-align: right; font-size: 9px; line-height: 1.4; }
+        .meta-table { margin-top: 10px; margin-bottom: 8px; }
+        .meta-table td { border: 1px solid #222; padding: 5px 6px; vertical-align: top; width: 50%; }
+        .meta-label { font-weight: bold; display: inline-block; min-width: 120px; }
+        .section-title { font-weight: bold; text-transform: uppercase; margin: 10px 0 4px; font-size: 11px; }
+        .lines-table th, .lines-table td { border: 1px solid #222; padding: 4px 5px; }
+        .lines-table th { background: #f0f0f0; font-size: 9px; text-align: center; }
+        .text-right { text-align: right; }
+        .text-center { text-align: center; }
+        .bottom-grid { margin-top: 8px; }
+        .bottom-grid td { border: 1px solid #222; padding: 6px; vertical-align: top; }
+        .totals-row td { padding: 3px 6px; }
+        .imputations td { border: 1px solid #222; padding: 8px 6px; height: 28px; font-size: 9px; }
+        .sign-table { margin-top: 14px; }
+        .sign-table td { border: none; width: 50%; vertical-align: top; padding: 6px; height: 70px; }
+        .muted { color: #555; }
     </style>
 </head>
 <body>
-    <div class="header">
-        @if($bus && $bus->logo)
-            @php
-                $legacyLogoPath = public_path('storage/' . $bus->logo);
-                $legacyLogoDims = \App\Support\PdfBranding::logoDisplaySize(is_file($legacyLogoPath) ? $legacyLogoPath : null, 150, 70);
-            @endphp
-            <img
-                src="{{ $legacyLogoPath }}"
-                alt="Logo"
-                class="logo"
-                width="{{ $legacyLogoDims['width'] }}"
-                height="{{ $legacyLogoDims['height'] }}"
-                style="width: {{ $legacyLogoDims['width'] }}px; height: {{ $legacyLogoDims['height'] }}px;"
-            >
-        @endif
-        <div class="title">DEMANDE DE DÉPENSE</div>
-        <div class="subtitle">{{ $bus->nom }}</div>
-    </div>
+@php
+    $pdfBranding = $pdfBranding ?? \App\Support\PdfBranding::forBu($demande->bus_id ?? null);
+    $company = $pdfBranding['company'] ?? [];
+    $lignes = $demande->relationLoaded('lignes') ? $demande->lignes : $demande->lignes()->get();
+    $demandeur = $demande->user;
+    $demandeurNom = $demandeur
+        ? trim(($demandeur->prenom ?? '').' '.($demandeur->nom ?? ''))
+        : '—';
+    $dateDoc = optional($demande->date_emission)->format('d/m/Y') ?: optional($demande->created_at)->format('d/m/Y');
+    $service = $demandeur->poste ?? ($demandeur->role ?? '—');
+    $projetNom = $demande->projet?->nom_projet ?: ($demande->projet_autre ?: '—');
+    $beneficiaire = $demande->beneficiaire_libelle ?: '—';
+    $modePaiement = $demande->mode_paiement ?: '—';
+    $banqueOuJulaya = '—';
+    if ($demande->moyen_reglement === 'BANQUE') {
+        $banqueOuJulaya = $demande->banque?->nom ?: 'BANQUE';
+    } elseif ($demande->moyen_reglement === 'JULAYA') {
+        $banqueOuJulaya = $demande->compteJulaya?->nom ?: 'JULAYA';
+    } elseif ($demande->moyen_reglement === 'CAISSE PHYSIQUE') {
+        $banqueOuJulaya = 'CAISSE PHYSIQUE';
+    }
+    $montantTotal = (float) $demande->montant;
+    $raison = $company['raison_sociale'] ?? null;
+    $adresse = collect([
+        $company['localisation'] ?? null,
+        $company['adresse_postale'] ?? null,
+    ])->filter()->implode(', ');
+    $tel = collect([$company['tel1'] ?? null, $company['tel2'] ?? null])->filter()->implode(' / ');
+    $isValideeDg = in_array($demande->statut, ['valide_dg', 'validée', 'validee'], true);
+    $dg = $demande->valideParDg;
+    $dgNom = $dg ? trim(($dg->prenom ?? '').' '.($dg->nom ?? '')) : '';
+    $dateAccord = optional($demande->date_approbation_dg)->format('d/m/Y');
+@endphp
 
-    <div class="info-section">
-        <div class="info-row">
-            <div class="info-label">Numéro:</div>
-            <div class="info-value">{{ $demande->id }}</div>
-        </div>
-        <div class="info-row">
-            <div class="info-label">Date de création:</div>
-            <div class="info-value">{{ $demande->created_at->format('d/m/Y H:i') }}</div>
-        </div>
-        <div class="info-row">
-            <div class="info-label">Statut:</div>
-            <div class="info-value">
-                @if($demande->statut == 'en attente')
-                    <span class="status status-pending">En attente</span>
-                @elseif($demande->statut == 'validée')
-                    <span class="status status-approved">Validée</span>
-                @elseif($demande->statut == 'annulée')
-                    <span class="status status-rejected">Annulée</span>
+<table class="header-table">
+    <tr>
+        <td style="width: 18%;">
+            @include('partials.pdf-logo', ['pdfBranding' => $pdfBranding, 'logoClass' => 'logo'])
+        </td>
+        <td style="width: 54%;">
+            <div class="doc-title">Fiche d'expression de besoin</div>
+            <div class="company-name">
+                {{ $pdfBranding['nom_entreprise'] ?? 'SIA' }}
+                @if($raison)
+                    ({{ $raison }})
                 @endif
             </div>
-        </div>
-        <div class="info-row">
-            <div class="info-label">Montant total:</div>
-            <div class="info-value">{{ number_format($demande->montant, 2, ',', ' ') }}</div>
-        </div>
-    </div>
+            @if($adresse)
+                <div class="company-addr">{{ $adresse }}</div>
+            @endif
+        </td>
+        <td style="width: 28%;" class="contact-right">
+            @if($tel)<div>Tel : {{ $tel }}</div>@endif
+            @if(!empty($company['email']))<div>Email : {{ $company['email'] }}</div>@endif
+        </td>
+    </tr>
+</table>
 
-    @php
-        // Extraire les informations d'objet, mois et bénéficiaires du motif
-        $objet = '';
-        $mois = '';
-        $beneficiaires = '';
-        
-        if (preg_match('/Objet:\s*(.*?)\s*-\s*Mois:\s*(.*?)\s*-\s*Bénéficiaires:\s*(.*?)(?=\s*\[|$)/s', $demande->motif, $matches)) {
-            $objet = trim($matches[1]);
-            $mois = trim($matches[2]);
-            $beneficiaires = trim($matches[3]);
-        }
-    @endphp
+<table class="meta-table">
+    <tr>
+        <td>
+            <div><span class="meta-label">Date :</span> {{ $dateDoc }}</div>
+            <div><span class="meta-label">Service :</span> {{ $service }}</div>
+            <div><span class="meta-label">Nom du demandeur :</span> {{ $demandeurNom }}</div>
+            <div><span class="meta-label">Objet de la demande :</span> {{ $demande->objet ?: $demande->motif }}</div>
+            <div style="margin-top: 10px;"><span class="meta-label">Signature du demandeur :</span></div>
+        </td>
+        <td>
+            <div><span class="meta-label">Projet :</span> {{ $projetNom }}</div>
+            <div><span class="meta-label">Phase d'exécution :</span> —</div>
+            <div><span class="meta-label">Ouvrage :</span> —</div>
+            <div style="margin-top: 10px;"><span class="meta-label">Visa responsable :</span>
+                @if($demande->responsableHierarchique)
+                    {{ trim(($demande->responsableHierarchique->prenom ?? '').' '.($demande->responsableHierarchique->nom ?? '')) }}
+                @endif
+            </div>
+        </td>
+    </tr>
+</table>
 
-    <div class="info-section">
-        @if(!empty($objet))
-        <div class="info-row">
-            <div class="info-label">Objet:</div>
-            <div class="info-value">{{ $objet }}</div>
-        </div>
-        @endif
-        
-        @if(!empty($mois))
-        <div class="info-row">
-            <div class="info-label">Mois:</div>
-            <div class="info-value">{{ $mois }}</div>
-        </div>
-        @endif
-        
-        @if(!empty($beneficiaires))
-        <div class="info-row">
-            <div class="info-label">Bénéficiaires:</div>
-            <div class="info-value">{{ $beneficiaires }}</div>
-        </div>
-        @endif
-        
-        @if(empty($objet) && empty($mois) && empty($beneficiaires))
-        <div class="info-row">
-            <div class="info-label">Motif:</div>
-            <div class="info-value">{{ $demande->motif }}</div>
-        </div>
-        @endif
-    </div>
-
-    @php
-        // Essayer de décoder les détails des lignes s'ils sont stockés en JSON
-        $detailsLignes = [];
-        try {
-            // Rechercher un pattern JSON dans le motif
-            if (preg_match('/\[\{.*?\}\]/s', $demande->motif, $matches)) {
-                $jsonPart = $matches[0];
-                $detailsLignes = json_decode($jsonPart, true) ?: [];
-            }
-            
-            // Si aucun JSON valide n'est trouvé, essayer de parser le format spécifique
-            if (empty($detailsLignes) && preg_match('/\[\{"designation":"(.*?)","quantite":"(.*?)","prix_unitaire":"(.*?)","total":(.*?)\}\]/s', $demande->motif, $matches)) {
-                $detailsLignes = [
-                    [
-                        'designation' => $matches[1],
-                        'quantite' => $matches[2],
-                        'prix_unitaire' => $matches[3],
-                        'total' => $matches[4]
-                    ]
-                ];
-            }
-        } catch (\Exception $e) {
-            // En cas d'erreur, laisser le tableau vide
-        }
-    @endphp
-
-    @if(count($detailsLignes) > 0)
-    <h3>Détails des lignes</h3>
-    <table>
-        <thead>
-            <tr>
-                <th>Désignation</th>
-                <th>Quantité</th>
-                <th>Prix unitaire</th>
-                <th>Total</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach($detailsLignes as $ligne)
-            <tr>
-                <td>{{ $ligne['designation'] }}</td>
-                <td>{{ $ligne['quantite'] }}</td>
-                <td>{{ number_format($ligne['prix_unitaire'], 2, ',', ' ') }}</td>
-                <td>{{ number_format($ligne['total'], 2, ',', ' ') }}</td>
-            </tr>
-            @endforeach
-            <tr class="total-row">
-                <td colspan="3" style="text-align: right;">Total</td>
-                <td>{{ number_format($demande->montant, 2, ',', ' ') }}</td>
-            </tr>
-        </tbody>
-    </table>
+<div class="section-title">Détails du besoin</div>
+<div style="margin-bottom: 4px;"><strong>Fournisseurs / Bénéficiaire :</strong> {{ $beneficiaire }}
+    @if($demande->type_beneficiaire)
+        <span class="muted">({{ ucfirst($demande->type_beneficiaire) }})</span>
     @endif
+</div>
 
-    <div class="info-section">
-        <h3>Informations de validation</h3>
-        <div class="info-row">
-            <div class="info-label">Créé par:</div>
-            <div class="info-value">{{ $demande->user ? $demande->user->name : 'N/A' }}</div>
-        </div>
-        <div class="info-row">
-            <div class="info-label">Date de création:</div>
-            <div class="info-value">{{ $demande->created_at->format('d/m/Y H:i') }}</div>
-        </div>
-        @if($demande->statut != 'en attente')
-        <div class="info-row">
-            <div class="info-label">Date de {{ $demande->statut == 'validée' ? 'validation' : 'annulation' }}:</div>
-            <div class="info-value">{{ $demande->updated_at->format('d/m/Y H:i') }}</div>
-        </div>
-        @endif
-    </div>
+<table class="lines-table">
+    <thead>
+        <tr>
+            <th style="width: 5%;">N°</th>
+            <th style="width: 12%;">Article</th>
+            <th style="width: 33%;">Description de l'article</th>
+            <th style="width: 8%;">Unité</th>
+            <th style="width: 12%;">Quantité</th>
+            <th style="width: 15%;">Prix unitaire HT</th>
+            <th style="width: 15%;">Montant HT</th>
+        </tr>
+    </thead>
+    <tbody>
+        @forelse($lignes as $ligne)
+            <tr>
+                <td class="text-center">{{ $ligne->numero_ligne }}</td>
+                <td class="text-center">—</td>
+                <td>{{ $ligne->description }}</td>
+                <td class="text-center">{{ $ligne->unite ?: '—' }}</td>
+                <td class="text-right">{{ number_format((float) $ligne->quantite, 3, ',', ' ') }}</td>
+                <td class="text-right">{{ number_format((float) $ligne->prix_unitaire_ht, 2, ',', ' ') }}</td>
+                <td class="text-right">{{ number_format((float) $ligne->montant_ht, 2, ',', ' ') }}</td>
+            </tr>
+        @empty
+            <tr>
+                <td colspan="7" class="text-center">Aucune ligne</td>
+            </tr>
+        @endforelse
+    </tbody>
+</table>
 
-    <div class="footer">
-        <p>Document généré le {{ date('d/m/Y H:i') }}</p>
-    </div>
+<table class="bottom-grid">
+    <tr>
+        <td style="width: 55%;">
+            <div><strong>Mode de règlement :</strong> {{ $modePaiement }}
+                @if($demande->moyen_reglement)
+                    <span class="muted"> ({{ $demande->moyen_reglement }})</span>
+                @endif
+            </div>
+            <div style="margin-top: 6px;"><strong>Banque / Compte de règlement :</strong> {{ $banqueOuJulaya }}</div>
+        </td>
+        <td style="width: 45%; padding: 0;">
+            <table style="width:100%; border-collapse: collapse;">
+                <tr class="totals-row">
+                    <td>Montant Total Hors Taxe</td>
+                    <td class="text-right">{{ number_format($montantTotal, 2, ',', ' ') }}</td>
+                </tr>
+                <tr class="totals-row">
+                    <td>Remise %</td>
+                    <td class="text-right">0</td>
+                </tr>
+                <tr class="totals-row">
+                    <td>Montant Total HT Net</td>
+                    <td class="text-right">{{ number_format($montantTotal, 2, ',', ' ') }}</td>
+                </tr>
+                <tr class="totals-row">
+                    <td>TVA %</td>
+                    <td class="text-right">0</td>
+                </tr>
+                <tr class="totals-row">
+                    <td><strong>Montant TTC</strong></td>
+                    <td class="text-right"><strong>{{ number_format($montantTotal, 2, ',', ' ') }}</strong></td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+
+<table class="imputations" style="margin-top: 8px;">
+    <tr>
+        <td style="width:25%;"><strong>Imputation budgétaire</strong></td>
+        <td style="width:25%;"><strong>Imputation technique</strong></td>
+        <td style="width:25%;"><strong>Budget avant engagement</strong></td>
+        <td style="width:25%;"><strong>Budget après engagement</strong></td>
+    </tr>
+    <tr>
+        <td>&nbsp;</td>
+        <td>&nbsp;</td>
+        <td>&nbsp;</td>
+        <td>&nbsp;</td>
+    </tr>
+</table>
+
+<table class="sign-table">
+    <tr>
+        <td>
+            <strong>Visa Resp. Financier :</strong>
+            @if($demande->raf)
+                <div class="muted" style="margin-top:4px;">{{ trim(($demande->raf->prenom ?? '').' '.($demande->raf->nom ?? '')) }}</div>
+            @endif
+            @if($demande->date_approbation_raf)
+                <div class="muted">Le {{ $demande->date_approbation_raf->format('d/m/Y') }}</div>
+            @endif
+        </td>
+        <td class="text-right">
+            <strong>Signature D.G :</strong>
+            @if($dgNom !== '')
+                <div style="margin-top: 4px;">{{ $dgNom }}</div>
+            @endif
+            @if($isValideeDg)
+                <div style="width: 214px; margin-top: 8px; margin-left: auto;">
+                    @include('partials.pdf-cachet-accord-dg', ['dateCachet' => $dateAccord])
+                </div>
+            @endif
+        </td>
+    </tr>
+</table>
 </body>
 </html>

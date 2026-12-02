@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Banque;
+use App\Support\PdfBranding;
+use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -18,6 +20,26 @@ class BanqueController extends Controller
         $banques = Banque::where('bu_id', $buId)->get();
 
         return view('banques.index', compact('banques'));
+    }
+
+    public function show(Banque $banque)
+    {
+        $this->assertBanqueAccessible($banque);
+
+        return view('banques.show', compact('banque'));
+    }
+
+    public function pdf(Banque $banque)
+    {
+        $this->assertBanqueAccessible($banque);
+
+        $pdfBranding = PdfBranding::forBu((int) $banque->bu_id);
+        $slug = preg_replace('/[^A-Za-z0-9_-]+/', '_', (string) $banque->nom) ?: 'compte';
+
+        $pdf = PDF::loadView('banques.pdf', compact('banque', 'pdfBranding'))
+            ->setPaper('a4', 'portrait');
+
+        return $pdf->download('Compte_bancaire_'.$slug.'.pdf');
     }
 
     public function create()
@@ -62,28 +84,15 @@ class BanqueController extends Controller
 
     public function edit(Banque $banque)
     {
-        $buId = session('selected_bu');
-        if (! $buId) {
-            return redirect()->route('select.bu')->withErrors(['error' => 'Veuillez sélectionner un bus avant d\'accéder à cette page.']);
-        }
-
-        if ((int) $banque->bu_id !== (int) $buId) {
-            abort(404);
-        }
+        $this->assertBanqueAccessible($banque);
 
         return view('banques.edit', compact('banque'));
     }
 
     public function update(Request $request, Banque $banque)
     {
+        $this->assertBanqueAccessible($banque);
         $buId = session('selected_bu');
-        if (! $buId) {
-            return redirect()->route('select.bu')->withErrors(['error' => 'Veuillez sélectionner un bus avant d\'accéder à cette page.']);
-        }
-
-        if ((int) $banque->bu_id !== (int) $buId) {
-            abort(404);
-        }
 
         $request->validate([
             'nom' => [
@@ -112,16 +121,24 @@ class BanqueController extends Controller
 
     public function destroy(Banque $banque)
     {
+        $this->assertBanqueAccessible($banque);
+
+        $banque->delete();
+        return redirect()->route('banques.index')->with('success', 'Banque supprimée.');
+    }
+
+    private function assertBanqueAccessible(Banque $banque): void
+    {
         $buId = session('selected_bu');
         if (! $buId) {
-            return redirect()->route('select.bu')->withErrors(['error' => 'Veuillez sélectionner un bus avant d\'accéder à cette page.']);
+            throw new \Illuminate\Http\Exceptions\HttpResponseException(
+                redirect()->route('select.bu')
+                    ->withErrors(['error' => 'Veuillez sélectionner un bus avant d\'accéder à cette page.'])
+            );
         }
 
         if ((int) $banque->bu_id !== (int) $buId) {
             abort(404);
         }
-
-        $banque->delete();
-        return redirect()->route('banques.index')->with('success', 'Banque supprimée.');
     }
 }

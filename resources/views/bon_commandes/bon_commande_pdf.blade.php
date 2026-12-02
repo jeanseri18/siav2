@@ -144,14 +144,25 @@
             table-layout: fixed;
             width: 100%;
         }
-        .details-table .col-num { width: 5%; }
-        .details-table .col-ref { width: 10%; }
-        .details-table .col-des { width: 35%; }
+        .details-table .col-num { width: 9%; }
+        .details-table .col-ref { width: 18%; }
+        .details-table .col-des { width: 26%; }
         .details-table .col-unite { width: 8%; }
         .details-table .col-qte { width: 7%; }
-        .details-table .col-pu { width: 13%; }
-        .details-table .col-remise { width: 7%; }
-        .details-table .col-montant { width: 15%; }
+        .details-table .col-pu { width: 12%; }
+        .details-table .col-remise { width: 6%; }
+        .details-table .col-montant { width: 14%; }
+        .details-table th.col-num,
+        .details-table th.col-ref {
+            white-space: normal;
+            line-height: 1.15;
+            padding: 3px 2px;
+        }
+        .details-table td.col-num,
+        .details-table td.col-ref {
+            white-space: nowrap;
+            padding: 2px 3px;
+        }
         .details-table th.col-unite,
         .details-table td.col-unite,
         .details-table th.col-qte,
@@ -195,27 +206,26 @@
         }
         .bordered .footer-left-inner td {
             border: none !important;
-            padding: 3px 8px;
+            padding: 1px 8px;
             font-size: 9.5px;
             font-weight: bold;
             vertical-align: middle;
-            height: 22px;
+            height: auto;
         }
         .footer-left-inner .footer-row-arrete td {
             height: auto;
-            min-height: 22px;
             vertical-align: top;
-            padding-top: 6px;
+            padding-top: 3px;
         }
         .footer-left-inner .footer-row-lettres td {
             height: auto;
-            min-height: 22px;
             text-align: right;
-            padding-top: 4px;
-            padding-bottom: 4px;
+            padding-top: 2px;
+            padding-bottom: 2px;
         }
         .footer-left-inner .footer-row-spacer td {
-            height: 22px;
+            height: 6px;
+            padding: 0;
         }
         .footer-left-inner .footer-row-visa td,
         .footer-left-inner .footer-row-dg td {
@@ -246,6 +256,50 @@
         .details-footer-totals-row td.totals-value-dash {
             text-align: center;
             border-left: 1px solid #000;
+        }
+        .totals-nest-wrap {
+            padding: 0 !important;
+            vertical-align: top;
+        }
+        .totals-compact {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .totals-compact td {
+            border: none !important;
+            border-bottom: 1px solid #000 !important;
+            padding: 2px 4px !important;
+            font-size: 9px;
+            font-weight: bold;
+            line-height: 1.15;
+            height: auto;
+            vertical-align: middle;
+        }
+        .totals-compact tr:last-child td {
+            border-bottom: 1px solid #000 !important;
+        }
+        .details-footer-row > td.totals-nest-wrap {
+            border-bottom: none !important;
+            vertical-align: top;
+        }
+        .totals-compact .totals-label {
+            width: 57%;
+            text-align: left;
+        }
+        .totals-compact .totals-spacer {
+            width: 13%;
+            padding: 0 !important;
+        }
+        .totals-compact .totals-value,
+        .totals-compact .totals-value-dash {
+            width: 30%;
+            border-left: 1px solid #000 !important;
+        }
+        .totals-compact .totals-value {
+            text-align: right;
+        }
+        .totals-compact .totals-value-dash {
+            text-align: center;
         }
     </style>
 </head>
@@ -282,17 +336,25 @@
                     </td>
                     <td width="70%" valign="top" style="border: none; padding: 0;">
                         <strong>{{ $nomCourt }}</strong><br>
-                        @if(filled($nomLegal) && strtoupper(trim($nomLegal)) !== strtoupper(trim($nomCourt)))
-                            <strong>{{ strtoupper($nomLegal) }}</strong><br>
+                        @php
+                            $raison = $company['raison_sociale'] ?? null;
+                            if (! filled($raison) && filled($nomLegal) && strtoupper(trim((string) $nomLegal)) !== strtoupper(trim((string) $nomCourt))) {
+                                $raison = $nomLegal;
+                            }
+                        @endphp
+                        @if(filled($raison))
+                            <strong>{{ strtoupper($raison) }}</strong><br>
                         @endif
                         @if(filled($company['localisation']))
                             {{ $company['localisation'] }}<br>
+                        @elseif(filled($bc['adresse_sia'] ?? null) && ($bc['adresse_sia'] ?? '') !== '—')
+                            {{ $bc['adresse_sia'] }}<br>
                         @endif
                         @if(filled($company['adresse_postale']))
                             {{ $company['adresse_postale'] }}<br>
                         @endif
                         @if(filled($company['tel1']))
-                            Tel : {{ $company['tel1'] }}@if(filled($company['tel2'])) / {{ $company['tel2'] }}@endif<br>
+                            Tel : {{ $company['tel1'] }}@if(filled($company['tel2']) && trim((string) $company['tel2']) !== trim((string) $company['tel1'])) / {{ $company['tel2'] }}@endif<br>
                         @endif
                         @if(filled($company['email']))
                             Email : {{ $company['email'] }}
@@ -397,32 +459,32 @@
 <table class="bordered details-head details-table" cellspacing="0" cellpadding="0" width="100%">
     <thead>
         <tr>
-            <th class="col-num" width="5%">N° Ligne</th>
-            <th class="col-ref" width="10%">Ref. Article</th>
-            <th class="col-des" width="35%">Designation de l'article</th>
+            <th class="col-num" width="9%">N° Ligne</th>
+            <th class="col-ref" width="18%">Ref. Article</th>
+            <th class="col-des" width="26%">Designation de l'article</th>
             <th class="col-unite" width="8%">Unité</th>
             <th class="col-qte" width="7%">Qté</th>
-            <th class="col-pu" width="13%">Prix unitaire HT</th>
-            <th class="col-remise" width="7%">% Remise</th>
-            <th class="col-montant" width="15%">Montant HT</th>
+            <th class="col-pu" width="12%">Prix unitaire HT</th>
+            <th class="col-remise" width="6%">% Remise</th>
+            <th class="col-montant" width="14%">Montant HT</th>
         </tr>
     </thead>
     <tbody>
         @foreach($bc['lignes'] as $ligne)
             <tr>
-                <td class="text-center col-num" width="5%">{{ $ligne['numero_ligne'] }}</td>
-                <td class="text-center col-ref" width="10%">{{ $ligne['ref_article'] }}</td>
-                <td class="text-left col-des" width="35%">{{ $ligne['designation'] }}</td>
+                <td class="text-center col-num" width="9%">{{ $ligne['numero_ligne'] }}</td>
+                <td class="text-center col-ref" width="18%">{{ $ligne['ref_article'] }}</td>
+                <td class="text-left col-des" width="26%">{{ $ligne['designation'] }}</td>
                 <td class="text-center col-unite" width="8%">{{ $ligne['unite'] }}</td>
                 <td class="text-center col-qte" width="7%">{{ $fmt($ligne['quantite'], 0) }}</td>
-                <td class="text-right col-pu" width="13%">{{ $fmt($ligne['prix_unitaire']) }}</td>
-                <td class="text-center col-remise" width="7%">{{ $ligne['remise'] > 0 ? $fmt($ligne['remise'], 0) : '' }}</td>
-                <td class="text-right col-montant" width="15%">{{ $fmt($ligne['montant_ht']) }}</td>
+                <td class="text-right col-pu" width="12%">{{ $fmt($ligne['prix_unitaire']) }}</td>
+                <td class="text-center col-remise" width="6%">{{ $ligne['remise'] > 0 ? $fmt($ligne['remise'], 0) : '' }}</td>
+                <td class="text-right col-montant" width="14%">{{ $fmt($ligne['montant_ht']) }}</td>
             </tr>
         @endforeach
 
         <tr class="details-footer-row">
-            <td colspan="3" rowspan="5" class="footer-left-wrap" valign="top">
+            <td colspan="3" class="footer-left-wrap" valign="top">
                 <table class="footer-left-inner" cellspacing="0" cellpadding="0">
                     <tr class="footer-row-arrete">
                         <td><span class="footer-arrete">Arrêtée le montant de cette commande à la somme de :</span></td>
@@ -430,40 +492,63 @@
                     <tr class="footer-row-lettres">
                         <td>{{ $bc['montant_lettres'] }}</td>
                     </tr>
-                    <tr class="footer-row-spacer">
-                        <td>&nbsp;</td>
-                    </tr>
                     <tr class="footer-row-visa">
-                        <td>Visa Resp. Financier : {{ $bc['date_visa'] }}</td>
+                        <td>
+                            Visa Resp. Financier :
+                            @if(($bc['visa_financier'] ?? '') !== '')
+                                {{ $bc['visa_financier'] }}
+                            @endif
+                            @if(($bc['date_visa_raf'] ?? '') !== '')
+                                — {{ $bc['date_visa_raf'] }}
+                            @elseif(($bc['visa_financier'] ?? '') === '')
+                                …………………
+                            @endif
+                        </td>
                     </tr>
                     <tr class="footer-row-dg">
-                        <td>Signature D.G : {{ $bc['date_visa'] }}</td>
+                        <td>
+                            Signature D.G :
+                            @if(($bc['visa_dg'] ?? '') !== '')
+                                {{ $bc['visa_dg'] }}
+                            @endif
+                            @if(($bc['date_visa_dg'] ?? '') !== '')
+                                — {{ $bc['date_visa_dg'] }}
+                            @elseif(($bc['visa_dg'] ?? '') === '')
+                                …………………
+                            @endif
+                        </td>
                     </tr>
                 </table>
             </td>
-            <td colspan="3" class="totals-label">Montant Total Hors Taxe</td>
-            <td class="totals-spacer">&nbsp;</td>
-            <td class="totals-value">{{ $fmt($bc['total_ht_brut']) }}</td>
-        </tr>
-        <tr class="details-footer-totals-row">
-            <td colspan="3" class="totals-label">Montant total Remise</td>
-            <td class="totals-spacer">&nbsp;</td>
-            <td class="{{ $remiseAffiche === '-' ? 'totals-value-dash' : 'totals-value' }}">{{ $remiseAffiche }}</td>
-        </tr>
-        <tr class="details-footer-totals-row">
-            <td colspan="3" class="totals-label">Montant Total HT Net</td>
-            <td class="totals-spacer">&nbsp;</td>
-            <td class="totals-value">{{ $fmt($bc['total_ht_net']) }}</td>
-        </tr>
-        <tr class="details-footer-totals-row">
-            <td colspan="3" class="totals-label">TVA {{ $fmt($bc['taux_tva'] ?? 0, 0) }}%</td>
-            <td class="totals-spacer">&nbsp;</td>
-            <td class="totals-value">{{ $fmt($bc['tva']) }}</td>
-        </tr>
-        <tr class="details-footer-totals-row">
-            <td colspan="3" class="totals-label">Montant TTC</td>
-            <td class="totals-spacer">&nbsp;</td>
-            <td class="totals-value">{{ $fmt($bc['total_ttc']) }}</td>
+            <td colspan="5" class="totals-nest-wrap" valign="top">
+                <table class="totals-compact" cellspacing="0" cellpadding="0" width="100%">
+                    <tr>
+                        <td class="totals-label">Montant Total Hors Taxe</td>
+                        <td class="totals-spacer">&nbsp;</td>
+                        <td class="totals-value">{{ $fmt($bc['total_ht_brut']) }}</td>
+                    </tr>
+                    <tr>
+                        <td class="totals-label">Montant total Remise</td>
+                        <td class="totals-spacer">&nbsp;</td>
+                        <td class="{{ $remiseAffiche === '-' ? 'totals-value-dash' : 'totals-value' }}">{{ $remiseAffiche }}</td>
+                    </tr>
+                    <tr>
+                        <td class="totals-label">Montant Total HT Net</td>
+                        <td class="totals-spacer">&nbsp;</td>
+                        <td class="totals-value">{{ $fmt($bc['total_ht_net']) }}</td>
+                    </tr>
+                    <tr>
+                        <td class="totals-label">TVA {{ $fmt($bc['taux_tva'] ?? 0, 0) }}%</td>
+                        <td class="totals-spacer">&nbsp;</td>
+                        <td class="totals-value">{{ $fmt($bc['tva']) }}</td>
+                    </tr>
+                    <tr>
+                        <td class="totals-label">Montant TTC</td>
+                        <td class="totals-spacer">&nbsp;</td>
+                        <td class="totals-value">{{ $fmt($bc['total_ttc']) }}</td>
+                    </tr>
+                </table>
+            </td>
         </tr>
     </tbody>
 </table>

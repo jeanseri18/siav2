@@ -88,7 +88,7 @@
                         <div class="col-6">
                             <div class="border-end">
                                 <h5 class="text-primary mb-1">{{ $employe->anciennete }}</h5>
-                                <small class="text-muted">Années d'ancienneté</small>
+                                <small class="text-muted">Ancienneté</small>
                             </div>
                         </div>
                         <div class="col-6">
@@ -177,6 +177,19 @@
                 </div>
                 <div class="app-card-body">
                     <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold">Responsable hiérarchique:</label>
+                            <p class="mb-0">
+                                @if($employe->responsableHierarchique)
+                                    {{ trim(($employe->responsableHierarchique->prenom ?? '').' '.($employe->responsableHierarchique->nom ?? '')) }}
+                                    @if($employe->responsableHierarchique->poste)
+                                        — {{ $employe->responsableHierarchique->poste }}
+                                    @endif
+                                @else
+                                    -
+                                @endif
+                            </p>
+                        </div>
                         <div class="col-md-6 mb-3">
                             <label class="form-label fw-bold">Date d'Embauche:</label>
                             <p class="mb-0">

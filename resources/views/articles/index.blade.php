@@ -58,6 +58,7 @@
                         <th>Ravitaillement en cours</th>
                         <th>Retour de ravitaillement</th>
                         <th>Approvisionnement en cours</th>
+                        <th>Vente en cours</th>
                         <th>Retour appro</th>
                         <th>Transfert de stock in</th>
                         <th>Transfert de stock out</th>
@@ -142,6 +143,16 @@
                         <td class="text-center">{{ $qCell('ravitaillement_en_cours') }}</td>
                         <td class="text-center">{{ $qCell('retour_ravitaillement') }}</td>
                         <td class="text-center">{{ $qCell('approvisionnement_en_cours') }}</td>
+                        <td class="text-center">
+                            @php $qVente = (float) ($ind['vente_en_cours'] ?? 0); @endphp
+                            @if($qVente > 0)
+                                <a href="#" class="text-decoration-none vente-en-cours-link" data-article-nom="{{ $article->nom }}" data-url="{{ route('articles.ventes-en-cours', $article) }}" data-bs-toggle="modal" data-bs-target="#venteEnCoursModal">
+                                    {{ $qCell('vente_en_cours') }}
+                                </a>
+                            @else
+                                -
+                            @endif
+                        </td>
                         <td class="text-center">{{ $qCell('retour_appro') }}</td>
                         <td class="text-center">{{ $qCell('transfert_in') }}</td>
                         <td class="text-center">{{ $qCell('transfert_out') }}</td>
@@ -229,6 +240,46 @@
         });
         
         // Gestion des clics sur les liens de détail de stock
+        $('.vente-en-cours-link').on('click', function(e) {
+            e.preventDefault();
+            const url = $(this).data('url');
+            const nom = $(this).data('article-nom') || '';
+            $('#venteEnCoursModalLabel').text('Ventes en cours — ' + nom);
+            $('#venteEnCoursBody').html('<tr><td colspan="6" class="text-center">Chargement…</td></tr>');
+
+            $.ajax({
+                url: url,
+                method: 'GET',
+                success: function(response) {
+                    let body = '';
+                    const ventes = response.ventes || [];
+                    const texte = function (valeur) {
+                        return $('<div>').text(valeur == null ? '' : valeur).html();
+                    };
+                    if (ventes.length > 0) {
+                        ventes.forEach(function(vente) {
+                            body += `
+                                <tr>
+                                    <td><a href="${texte(vente.url)}">${texte(vente.numero)}</a></td>
+                                    <td>${texte(vente.client)}</td>
+                                    <td>${texte(vente.date)}</td>
+                                    <td class="text-end">${texte(vente.quantite)}</td>
+                                    <td class="text-end">${texte(vente.prix_unitaire)}</td>
+                                    <td class="text-end">${texte(vente.montant)}</td>
+                                </tr>
+                            `;
+                        });
+                    } else {
+                        body = '<tr><td colspan="6" class="text-center">Aucune vente en cours pour cet article</td></tr>';
+                    }
+                    $('#venteEnCoursBody').html(body);
+                },
+                error: function() {
+                    $('#venteEnCoursBody').html('<tr><td colspan="6" class="text-center text-danger">Erreur lors du chargement des ventes</td></tr>');
+                }
+            });
+        });
+
         $('.stock-detail-link').on('click', function(e) {
             e.preventDefault();
             const articleId = $(this).data('article-id');
@@ -286,6 +337,38 @@
                         </thead>
                         <tbody id="stockTableBody">
                             <!-- Les données seront chargées ici via AJAX -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="venteEnCoursModal" tabindex="-1" aria-labelledby="venteEnCoursModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="venteEnCoursModalLabel">Ventes en cours</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="table-responsive">
+                    <table class="table table-striped">
+                        <thead>
+                            <tr>
+                                <th>N° vente</th>
+                                <th>Client</th>
+                                <th>Date</th>
+                                <th class="text-end">Quantité</th>
+                                <th class="text-end">Prix unitaire</th>
+                                <th class="text-end">Montant</th>
+                            </tr>
+                        </thead>
+                        <tbody id="venteEnCoursBody">
                         </tbody>
                     </table>
                 </div>

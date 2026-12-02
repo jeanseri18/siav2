@@ -72,7 +72,8 @@ class DemandeRavitaillement extends Model
             'approuvee' => 'Approuvée',
             'rejetee' => 'Rejetée',
             'en_cours' => 'En cours',
-            'livree' => 'Livrée'
+            'livree' => 'Livrée',
+            'receptionnee' => 'Réceptionnée',
         ];
         
         return $statuts[$this->statut] ?? $this->statut;

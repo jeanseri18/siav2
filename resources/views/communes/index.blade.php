@@ -17,10 +17,14 @@
                 <i class="fas fa-building me-2"></i>Liste des Communes
             </h2>
             <div class="app-card-actions">
+                @if(auth()->user()->hasPermission('communes.export.pdf'))
                 <x-export-pdf-button :route="route('liste.export.pdf', 'communes')" />
+                @endif
+                @if(auth()->user()->hasPermission('communes.create'))
                 <a href="{{ route('communes.create') }}" class="app-btn app-btn-primary app-btn-icon">
                     <i class="fas fa-plus"></i> Ajouter une commune
                 </a>
+                @endif
             </div>
         </div>
 
@@ -78,6 +82,7 @@
                                             <i class="fas fa-edit me-2"></i>Modifier
                                         </a>
                                     </li>
+                                    @if(auth()->user()->hasPermission('communes.destroy'))
                                     <li>
                                         <form action="{{ route('communes.destroy', $commune->id) }}" method="POST" class="delete-form">
                                             @csrf
@@ -87,6 +92,7 @@
                                             </button>
                                         </form>
                                     </li>
+                                    @endif
                                 </ul>
                             </div>
                         </td>

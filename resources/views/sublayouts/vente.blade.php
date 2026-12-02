@@ -10,7 +10,7 @@
     </div>
     
     <div class="dashboard-grid">
-        @if(auth()->user()->hasPermission('ventes.show'))
+        @if(auth()->user()->peutVoirUi('card.ventes.liste'))
         <a href="{{ route('ventes.index') }}" class="dashboard-card primary">
             <div class="card-icon">
                 <i class="fas fa-shopping-bag"></i>
@@ -22,7 +22,7 @@
            
         </a>
         @endif
-        @if(auth()->user()->hasPermission('ventes.create'))
+        @if(auth()->user()->peutVoirUi('card.ventes.create'))
         <a href="{{ route('ventes.create') }}" class="dashboard-card success">
             <div class="card-icon">
                 <i class="fas fa-plus-circle"></i>
@@ -34,7 +34,7 @@
            
         </a>
         @endif
-        @if(auth()->user()->hasPermission('ventes.report.form'))
+        @if(auth()->user()->peutVoirUi('card.ventes.rapport'))
         <a href="{{ route('ventes.report.form') }}" class="dashboard-card info">
             <div class="card-icon">
                 <i class="fas fa-chart-bar"></i>
@@ -46,7 +46,7 @@
 
         </a>
         @endif
-        @if(auth()->user()->hasPermission('vente.clients.show'))
+        @if(auth()->user()->peutVoirUi('card.ventes.clients'))
         <a href="{{ route('clients.index') }}" class="dashboard-card warning">
             <div class="card-icon">
                 <i class="fas fa-users"></i>

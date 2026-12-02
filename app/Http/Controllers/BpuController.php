@@ -3,14 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Exports\BpuListingExport;
-use App\Models\CategorieRubrique;
-use App\Models\SousCategorieRubrique;
-use App\Models\Rubrique;
 use App\Models\Bpu;
-use App\Models\UniteMesure;
+use App\Models\BpuContratWorkflow;
+use App\Models\CategorieRubrique;
 use App\Models\CategoriesBpu;
+use App\Models\Rubrique;
+use App\Models\SousCategorieRubrique;
+use App\Models\UniteMesure;
+use App\Support\BpuWorkflowGuard;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -67,8 +70,10 @@ class BpuController extends Controller
                 ->orderBy('id')
                 ->get();
             $categoriesContrat = $this->applyBpuCatalogDisplayOrder($categoriesContrat);
+            $bpuWorkflow = BpuContratWorkflow::forContrat((int) $contratId);
+            $bpuEditable = $bpuWorkflow->userCanEdit(auth()->user());
             
-            return view('bpu.index', compact('categories', 'categoriesContrat', 'rubriques', 'uniteMesures', 'contratId'));
+            return view('bpu.index', compact('categories', 'categoriesContrat', 'rubriques', 'uniteMesures', 'contratId', 'bpuWorkflow', 'bpuEditable'));
         } else {
             // Mode utilitaires : afficher uniquement les BPU utilitaires
             return view('bpu.index', compact('categories', 'rubriques', 'uniteMesures', 'contratId'));
@@ -270,8 +275,13 @@ class BpuController extends Controller
     {
         $uniteMesures = UniteMesure::all();
         $rubriques = Rubrique::all();
+        $bpuEditable = true;
+        if ($bpu->contrat_id) {
+            $wf = BpuContratWorkflow::forContrat((int) $bpu->contrat_id);
+            $bpuEditable = $wf->userCanEdit(auth()->user());
+        }
         
-        return view('bpu.edit', compact('bpu', 'uniteMesures', 'rubriques'));
+        return view('bpu.edit', compact('bpu', 'uniteMesures', 'rubriques', 'bpuEditable'));
     }
 
     // public function update(Request $request, $id)
@@ -324,6 +334,8 @@ class BpuController extends Controller
 
     public function store(Request $request)
 {
+        $this->normalizeBpuDecimalInputs($request);
+
         if ($request->input('qte') === null || $request->input('qte') === '') {
             $request->merge(['qte' => 1]);
         }
@@ -356,6 +368,8 @@ class BpuController extends Controller
         $contratId = $contratId ?: null;
     }
 
+    BpuWorkflowGuard::assertCanEdit($contratId ? (int) $contratId : null);
+
     try {
         // Création du BPU avec les données de base et les taux
         $bpu = Bpu::create([
@@ -383,7 +397,9 @@ class BpuController extends Controller
 
 public function update(Request $request, $id)
 {
+    $this->normalizeBpuDecimalInputs($request);
     $bpu = Bpu::findOrFail($id);
+    BpuWorkflowGuard::assertCanEdit($bpu->contrat_id ? (int) $bpu->contrat_id : null);
 
     // Validation des données
     $request->validate([
@@ -420,6 +436,11 @@ public function update(Request $request, $id)
 }
     public function destroy(Request $request, Bpu $bpu)
     {
+        if (Auth::user()->role !== 'admin') {
+            abort(403, 'La suppression dans le BPU est réservée au compte administrateur.');
+        }
+
+        BpuWorkflowGuard::assertCanEdit($bpu->contrat_id ? (int) $bpu->contrat_id : null);
         $bpu->delete();
 
         // Redirection intelligente selon la page d'origine
@@ -493,6 +514,8 @@ public function update(Request $request, $id)
                     'message' => 'ID du contrat manquant.'
                 ]);
             }
+
+            BpuWorkflowGuard::assertCanEdit((int) $contratId);
 
             $copiedCount = 0;
             $categorieMapping = [];
@@ -688,5 +711,138 @@ public function update(Request $request, $id)
         }
 
         return null;
+    }
+
+    /**
+     * Accepte les décimales FR (virgule) et EN (point) sans les tronquer à 2.
+     */
+    protected function normalizeBpuDecimalInputs(Request $request): void
+    {
+        $fields = [
+            'qte', 'materiaux', 'taux_mo', 'taux_mat', 'taux_fc', 'taux_fg', 'taux_benefice',
+            'main_oeuvre', 'materiel', 'debourse_sec', 'frais_chantier', 'frais_general', 'marge_nette', 'pu_ht',
+        ];
+
+        $merged = [];
+        foreach ($fields as $field) {
+            if (! $request->has($field) || $request->input($field) === null || $request->input($field) === '') {
+                continue;
+            }
+            $raw = trim((string) $request->input($field));
+            $raw = preg_replace('/[\s\x{00A0}\x{202F}]/u', '', $raw);
+            if (str_contains($raw, ',')) {
+                $raw = str_replace('.', '', $raw);
+                $raw = str_replace(',', '.', $raw);
+            }
+            if (is_numeric($raw)) {
+                $merged[$field] = round((float) $raw, 6);
+            }
+        }
+
+        if ($merged !== []) {
+            $request->merge($merged);
+        }
+    }
+
+    public function enregistrerRt(Request $request)
+    {
+        $contratId = (int) ($request->input('contrat_id') ?: session('contrat_id'));
+        if (! $contratId) {
+            return back()->with('error', 'Aucun contrat sélectionné.');
+        }
+        if (! auth()->user()->hasPermission('bpu.workflow.enregistrer')) {
+            abort(403);
+        }
+
+        $wf = BpuContratWorkflow::forContrat($contratId);
+        if (! in_array($wf->statut, [BpuContratWorkflow::STATUT_EN_SAISIE, BpuContratWorkflow::STATUT_ENREGISTRE_RT], true)) {
+            return back()->with('error', 'Le BPU ne peut plus être enregistré par le RT à ce stade (statut : '.$wf->statut_label.').');
+        }
+
+        $wf->update([
+            'statut' => BpuContratWorkflow::STATUT_ENREGISTRE_RT,
+            'enregistre_par' => auth()->id(),
+            'enregistre_at' => now(),
+        ]);
+
+        return back()->with('success', 'BPU enregistré par le Responsable technique. En attente d\'approbation du RAF.');
+    }
+
+    public function approuverRaf(Request $request)
+    {
+        $contratId = (int) ($request->input('contrat_id') ?: session('contrat_id'));
+        if (! $contratId) {
+            return back()->with('error', 'Aucun contrat sélectionné.');
+        }
+        if (! auth()->user()->hasPermission('bpu.workflow.approuver')) {
+            abort(403);
+        }
+
+        $wf = BpuContratWorkflow::forContrat($contratId);
+        if ($wf->statut !== BpuContratWorkflow::STATUT_ENREGISTRE_RT) {
+            return back()->with('error', 'Le RT doit d\'abord enregistrer le BPU avant l\'approbation RAF.');
+        }
+
+        $wf->update([
+            'statut' => BpuContratWorkflow::STATUT_APPROUVE_RAF,
+            'approuve_par' => auth()->id(),
+            'approuve_at' => now(),
+        ]);
+
+        return back()->with('success', 'BPU approuvé par le RAF. Le collaborateur ne peut plus modifier. En attente de validation DG.');
+    }
+
+    public function validerDg(Request $request)
+    {
+        $contratId = (int) ($request->input('contrat_id') ?: session('contrat_id'));
+        if (! $contratId) {
+            return back()->with('error', 'Aucun contrat sélectionné.');
+        }
+        if (! auth()->user()->hasPermission('bpu.workflow.valider')) {
+            abort(403);
+        }
+
+        $wf = BpuContratWorkflow::forContrat($contratId);
+        if ($wf->statut !== BpuContratWorkflow::STATUT_APPROUVE_RAF) {
+            return back()->with('error', 'Le RAF doit d\'abord approuver le BPU avant la validation DG.');
+        }
+
+        $wf->update([
+            'statut' => BpuContratWorkflow::STATUT_VALIDE_DG,
+            'valide_par' => auth()->id(),
+            'valide_at' => now(),
+        ]);
+
+        return back()->with('success', 'BPU validé par le DG. Les lignes sont maintenant disponibles pour le DQE. Plus aucune modification possible.');
+    }
+
+    public function deverrouillerDg(Request $request)
+    {
+        $contratId = (int) ($request->input('contrat_id') ?: session('contrat_id'));
+        if (! $contratId) {
+            return back()->with('error', 'Aucun contrat sélectionné.');
+        }
+        if (! auth()->user()->hasPermission('bpu.workflow.deverrouiller')) {
+            abort(403);
+        }
+
+        $wf = BpuContratWorkflow::forContrat($contratId);
+        if ($wf->statut !== BpuContratWorkflow::STATUT_VALIDE_DG) {
+            return back()->with('error', 'Seul un BPU validé par le DG peut être rendu à nouveau modifiable.');
+        }
+
+        $wf->update([
+            'statut' => BpuContratWorkflow::STATUT_EN_SAISIE,
+            'deverrouille_par' => auth()->id(),
+            'deverrouille_at' => now(),
+            'enregistre_par' => null,
+            'enregistre_at' => null,
+            'approuve_par' => null,
+            'approuve_at' => null,
+            'valide_par' => null,
+            'valide_at' => null,
+        ]);
+
+        return back()->with('success', 'BPU rendu à nouveau modifiable (retour en saisie). Le circuit RT → RAF → DG devra être rejoué.');
     }
 }

@@ -120,10 +120,13 @@ return [
                     //'bpus.destroy',
                     'bpus.duplicate',
                     'bpus.copyToContract',
+                    'bpu.workflow.enregistrer',
 
                 //CATEGORIE
                     'categories.index',
                     'categories.create',
+                    'categories.edit',
+                    'categories.update',
                     'categories.store',
                     //'categories.destroy',
 
@@ -283,6 +286,7 @@ return [
                 //TRESORERIE -------
                 //-- DQE
                     'debourse-sec.generate',
+                    'debourse-sec.create',
                     'debourse-sec.index',
                     'frais-chantier.generate',
                     'frais-chantier.index',
@@ -303,6 +307,7 @@ return [
                     'dqe.approuver',
                     'dqe.generate',
                     'debourse-chantier.generate',
+                    'debourse-chantier.create',
                     'dqe.lines.add',
                     'dqe.lines.addMultiple',
                     'dqe.lines.update',
@@ -354,6 +359,20 @@ return [
                     'demandes-ravitaillement.valider-retour',
                     'demandes-ravitaillement.destroy',
 
+                // rapports
+                    'rapports.index',
+                    'rapports-journaliers.index',
+                    'rapports-journaliers.create',
+                    'rapports-journaliers.store',
+                    'rapports-journaliers.show',
+                    'rapports-journaliers.edit',
+                    'rapports-journaliers.update',
+                    'rapports-journaliers.destroy',
+                    'rapports-hebdomadaires.index',
+                    'rapports-hebdomadaires.show',
+                    'rapports-hebdomadaires.commenter',
+                    'rapports-hebdomadaires.approuver',
+
                 //facture
                     'facture.index',
                     'facture.create',
@@ -372,6 +391,7 @@ return [
 
                 //presation
                     'prestations.create',
+                    'prestations.storeLignes',
                     'prestations.affecte',
                     'prestations.edit',
                     'prestations.generate',
@@ -440,6 +460,7 @@ return [
                     'contrats.frais-chantier.parent.show',
                     'contrats.frais-chantier.lignes.store',
                     'contrats.debourse-chantier.index',
+                    'contrats.debourse-chantier.store',
                     'contrats.debourse-chantier.show',
                     'contrats.debourse-chantier.parent.show',
                     'contrats.debourse-chantier.lignes.store',

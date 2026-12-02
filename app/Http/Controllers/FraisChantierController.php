@@ -17,6 +17,16 @@ class FraisChantierController extends Controller
             DB::beginTransaction();
 
             $dqe = DQE::findOrFail($dqeId);
+
+            if (FraisChantierParent::where('dqe_id', $dqe->id)
+                ->where('type', FraisChantierParent::TYPE_PREVISIONNEL)
+                ->exists()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Un frais de chantier prévisionnel existe déjà pour ce DQE.',
+                ], 422);
+            }
+
             $rubriques = $dqe->lignes()->distinct()->pluck('id_rubrique');
             $totalGenere = 0;
 

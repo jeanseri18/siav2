@@ -150,6 +150,7 @@
             <th>Ravitaillement en cours</th>
             <th>Retour de ravitaillement</th>
             <th>Approvisionnement en cours</th>
+            <th>Vente en cours</th>
             <th>Retour appro</th>
             <th>Transfert de stock in</th>
             <th>Transfert de stock out</th>
@@ -169,13 +170,14 @@
             <td class="text-center">{{ $indicatorQty($article->id, 'ravitaillement_en_cours') }}</td>
             <td class="text-center">{{ $indicatorQty($article->id, 'retour_ravitaillement') }}</td>
             <td class="text-center">{{ $indicatorQty($article->id, 'approvisionnement_en_cours') }}</td>
+            <td class="text-center">{{ $indicatorQty($article->id, 'vente_en_cours') }}</td>
             <td class="text-center">{{ $indicatorQty($article->id, 'retour_appro') }}</td>
             <td class="text-center">{{ $indicatorQty($article->id, 'transfert_in') }}</td>
             <td class="text-center">{{ $indicatorQty($article->id, 'transfert_out') }}</td>
         </tr>
         @empty
         <tr>
-            <td colspan="14" class="text-center">Aucun article enregistré</td>
+            <td colspan="15" class="text-center">Aucun article enregistré</td>
         </tr>
         @endforelse
     </tbody>

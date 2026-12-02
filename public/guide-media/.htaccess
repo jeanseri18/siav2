@@ -1,0 +1,10 @@
+# Empêche l'exécution de scripts dans le dossier médias guides (Hostinger / Apache)
+<IfModule mod_authz_core.c>
+    Require all granted
+</IfModule>
+<FilesMatch "\.(?i:php|phtml|php3|php4|php5|php7|php8|phar|cgi|pl|py|sh)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+</FilesMatch>
+Options -Indexes

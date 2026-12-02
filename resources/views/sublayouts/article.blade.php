@@ -11,7 +11,7 @@
     </div>
     
     <div class="dashboard-grid">
-        @if(auth()->user()->hasPermission('stock.show'))
+        @if(auth()->user()->peutVoirUi('card.stock.articles'))
         <a href="{{ route('articles.index') }}" class="dashboard-card primary">
             <div class="card-icon">
                 <i class="fas fa-warehouse"></i>
@@ -22,7 +22,7 @@
             </div>
         </a>
         @endif
-        @if(auth()->user()->hasPermission('articles.create'))
+        @if(auth()->user()->peutVoirUi('card.stock.articles_create'))
         <a href="{{ route('articles.create') }}" class="dashboard-card success">
             <div class="card-icon">
                 <i class="fas fa-plus-square"></i>
@@ -33,7 +33,7 @@
             </div>
         </a>
         @endif
-        @if(auth()->user()->hasPermission('demande-approvisionnements.show'))
+        @if(auth()->user()->peutVoirUi('card.stock.demande_approvisionnements'))
         <a href="{{ route('demande-approvisionnements.index') }}" class="dashboard-card warning">
             <div class="card-icon">
                 <i class="fas fa-truck-loading"></i>
@@ -44,7 +44,7 @@
             </div>
         </a>
         @endif
-        @if(auth()->user()->hasPermission('demande-achats.show'))
+        @if(auth()->user()->peutVoirUi('card.stock.demande_achats'))
         <a href="{{ route('demande-achats.index') }}" class="dashboard-card primary">
             <div class="card-icon">
                 <i class="fas fa-shopping-cart"></i>
@@ -56,7 +56,7 @@
         </a>
         @endif
 
-        @if(auth()->user()->hasPermission('demande-cotations.show'))
+        @if(auth()->user()->peutVoirUi('card.stock.demande_cotations'))
         <a href="{{ route('demande-cotations.index') }}" class="dashboard-card secondary">
             <div class="card-icon">
                 <i class="fas fa-calculator"></i>
@@ -68,7 +68,7 @@
         </a>
         @endif
 
-        @if(auth()->user()->hasPermission('bon-commandes.show'))
+        @if(auth()->user()->peutVoirUi('card.stock.bon_commandes'))
         <a href="{{ route('bon-commandes.index') }}" class="dashboard-card info">
             <div class="card-icon">
                 <i class="fas fa-file-invoice"></i>
@@ -79,7 +79,7 @@
             </div>
         </a>
         @endif
-        @if(auth()->user()->hasPermission('bon-commandes.show'))
+        @if(auth()->user()->peutVoirUi('card.stock.receptions'))
         <a href="{{ route('receptions.index') }}" class="dashboard-card success">
             <div class="card-icon">
                 <i class="fas fa-truck"></i>
@@ -90,7 +90,7 @@
             </div>
         </a>
         @endif
-        @if(auth()->user()->hasPermission('fournisseurs.show'))
+        @if(auth()->user()->peutVoirUi('card.stock.fournisseurs'))
         <a href="{{ route('fournisseurs.index') }}" class="dashboard-card info">
             <div class="card-icon">
                 <i class="fas fa-users"></i>

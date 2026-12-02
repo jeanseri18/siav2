@@ -82,12 +82,17 @@ class EmployeController extends Controller
     public function create()
     {
         $roles = $this->roleOptionsForForms();
+        $responsables = User::actifs()->orderBy('nom')->orderBy('prenom')->get(['id', 'nom', 'prenom', 'poste']);
 
-        return view('employes.create', compact('roles'));
+        return view('employes.create', compact('roles', 'responsables'));
     }
 
     public function store(Request $request)
     {
+        $request->merge([
+            'responsable_hierarchique_id' => $request->input('responsable_hierarchique_id') ?: null,
+        ]);
+
         $validated = $request->validate([
             'nom' => 'required|string|max:255',
             'prenom' => 'required|string|max:255',
@@ -95,6 +100,7 @@ class EmployeController extends Controller
             'password' => 'required|string|min:8|confirmed',
             'role' => ['required', Rule::in(array_keys(User::roleOptionsForEmployeForms()))],
             'poste' => 'nullable|string|max:255',
+            'responsable_hierarchique_id' => 'nullable|exists:users,id',
             'telephone' => 'nullable|string|max:20',
             'adresse' => 'nullable|string|max:500',
             'date_embauche' => 'nullable|date',
@@ -110,6 +116,14 @@ class EmployeController extends Controller
             'photo' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
             'status' => 'required|in:actif,inactif'
         ]);
+
+        if (! User::peutEtreAffecte(
+            ! empty($validated['responsable_hierarchique_id']) ? (int) $validated['responsable_hierarchique_id'] : null
+        )) {
+            return redirect()->back()->withInput()->withErrors([
+                'responsable_hierarchique_id' => 'Cet employé est inactif et ne peut pas être désigné responsable.',
+            ]);
+        }
 
         $validated['password'] = Hash::make($validated['password']);
 
@@ -133,12 +147,24 @@ class EmployeController extends Controller
     public function edit(User $employe)
     {
         $roles = $this->roleOptionsForForms();
+        $responsables = User::completerSiDejaAffecte(
+            User::actifs()
+                ->where('id', '!=', $employe->id)
+                ->orderBy('nom')
+                ->orderBy('prenom')
+                ->get(['id', 'nom', 'prenom', 'poste']),
+            $employe->responsable_hierarchique_id ? (int) $employe->responsable_hierarchique_id : null
+        );
 
-        return view('employes.edit', compact('employe', 'roles'));
+        return view('employes.edit', compact('employe', 'roles', 'responsables'));
     }
 
     public function update(Request $request, User $employe)
     {
+        $request->merge([
+            'responsable_hierarchique_id' => $request->input('responsable_hierarchique_id') ?: null,
+        ]);
+
         $validated = $request->validate([
             'nom' => 'required|string|max:255',
             'prenom' => 'required|string|max:255',
@@ -146,6 +172,7 @@ class EmployeController extends Controller
             'password' => 'nullable|string|min:8|confirmed',
             'role' => ['required', Rule::in($this->allowedRolesForEmployeUpdate($employe))],
             'poste' => 'nullable|string|max:255',
+            'responsable_hierarchique_id' => 'nullable|exists:users,id',
             'telephone' => 'nullable|string|max:20',
             'adresse' => 'nullable|string|max:500',
             'date_embauche' => 'nullable|date',
@@ -161,6 +188,23 @@ class EmployeController extends Controller
             'photo' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
             'status' => 'required|in:actif,inactif'
         ]);
+
+        if (! empty($validated['responsable_hierarchique_id']) && (int) $validated['responsable_hierarchique_id'] === (int) $employe->id) {
+            return redirect()->back()->withInput()->withErrors([
+                'responsable_hierarchique_id' => 'Un employé ne peut pas être son propre responsable hiérarchique.',
+            ]);
+        }
+        if (! User::peutEtreAffecte(
+            ! empty($validated['responsable_hierarchique_id']) ? (int) $validated['responsable_hierarchique_id'] : null,
+            $employe->responsable_hierarchique_id ? (int) $employe->responsable_hierarchique_id : null
+        )) {
+            return redirect()->back()->withInput()->withErrors([
+                'responsable_hierarchique_id' => 'Cet employé est inactif et ne peut pas être désigné responsable.',
+            ]);
+        }
+        if (empty($validated['responsable_hierarchique_id'])) {
+            $validated['responsable_hierarchique_id'] = null;
+        }
 
         if (!empty($validated['password'])) {
             $validated['password'] = Hash::make($validated['password']);

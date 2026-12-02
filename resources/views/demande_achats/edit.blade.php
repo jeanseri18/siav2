@@ -93,12 +93,15 @@
                                     <label for="projet_id" class="app-form-label">
                                         <i class="fas fa-project-diagram me-2"></i>Projet
                                     </label>
-                                    <select class="app-form-select @error('projet_id') is-invalid @enderror" 
-                                        id="projet_id" name="projet_id">
+                                    @php
+                                        $projetChoisi = (string) old('projet_id', $demandeAchat->projet_id ?: ($demandeAchat->projet_autre ? 'autre' : ''));
+                                    @endphp
+                                    <select class="app-form-select @error('projet_id') is-invalid @enderror"
+                                        id="projet_id" name="projet_id" onchange="toggleProjetAutreDa()">
                                         <option value="">Sélectionner un projet</option>
+                                        <option value="autre" @selected($projetChoisi === 'autre')>Hors projet / Autre</option>
                                         @foreach($projets as $projet)
-                                            <option value="{{ $projet->id }}" 
-                                                {{ old('projet_id', $demandeAchat->projet_id) == $projet->id ? 'selected' : '' }}>
+                                            <option value="{{ $projet->id }}" @selected($projetChoisi === (string) $projet->id)>
                                                 {{ $projet->nom_projet }}
                                             </option>
                                         @endforeach
@@ -108,15 +111,41 @@
                                             <strong>{{ $message }}</strong>
                                         </span>
                                     @enderror
+                                    <div id="projet_autre_wrap" class="mt-2" style="{{ $projetChoisi === 'autre' ? '' : 'display:none;' }}">
+                                        <label for="projet_autre" class="app-form-label">Désignation hors projet <span class="text-danger">*</span></label>
+                                        <input type="text" class="app-form-control @error('projet_autre') is-invalid @enderror"
+                                            id="projet_autre" name="projet_autre" maxlength="255"
+                                            value="{{ old('projet_autre', $demandeAchat->projet_autre) }}"
+                                            placeholder="Ex. : Transport matériaux, Siège SIA">
+                                        @error('projet_autre')
+                                            <span class="invalid-feedback" role="alert"><strong>{{ $message }}</strong></span>
+                                        @enderror
+                                    </div>
+                                    <div class="app-form-text">Le projet n’est pas obligatoire : choisissez « Hors projet / Autre » si besoin.</div>
                                 </div>
                             </div>
                             
                             <div class="app-form-col">
                                 <div class="app-form-group">
+                                    <label for="objet_demande" class="app-form-label">
+                                        <i class="fas fa-tag me-2"></i>Objet de la demande <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="text" class="app-form-control @error('objet_demande') is-invalid @enderror"
+                                        id="objet_demande" name="objet_demande" maxlength="500" required
+                                        value="{{ old('objet_demande', $demandeAchat->objet_demande ?: \App\Support\ObjetDemande::depuisDa($demandeAchat)) }}">
+                                    @error('objet_demande')
+                                        <span class="invalid-feedback" role="alert">
+                                            <strong>{{ $message }}</strong>
+                                        </span>
+                                    @enderror
+                                </div>
+                            </div>
+                            <div class="app-form-col">
+                                <div class="app-form-group">
                                     <label for="description" class="app-form-label">
                                         <i class="fas fa-align-left me-2"></i>Description
                                     </label>
-                                    <textarea class="app-form-control @error('description') is-invalid @enderror" 
+                                    <textarea class="app-form-control @error('description') is-invalid @enderror"
                                         id="description" name="description" rows="2">{{ old('description', $demandeAchat->description) }}</textarea>
                                     @error('description')
                                         <span class="invalid-feedback" role="alert">
@@ -151,7 +180,7 @@
                                         <tr>
                                             <td>
                                                 <select class="app-form-select article-select" name="article_id[]" onchange="fillArticleInfo(this)">
-                                                    <option value="">Sélectionner un article</option>
+                                                    <option value="">— Prestation / hors stock —</option>
                                                     @foreach($articles as $article)
                                                         <option value="{{ $article->id }}" 
                                                             data-unite="{{ $article->uniteMesure ? $article->uniteMesure->ref : 'Unité' }}" 
@@ -221,7 +250,7 @@
     <tr>
         <td>
             <select class="app-form-select article-select" name="article_id[]" onchange="fillArticleInfo(this)">
-                <option value="">Sélectionner un article</option>
+                <option value="">— Prestation / hors stock —</option>
                 @foreach($articles as $article)
                     <option value="{{ $article->id }}" 
                         data-unite="{{ $article->uniteMesure ? $article->uniteMesure->ref : 'Unité' }}" 
@@ -302,21 +331,40 @@
 @section('scripts')
 <script>
 // Remplir automatiquement les informations d'un article
+function toggleProjetAutreDa() {
+    const sel = document.getElementById('projet_id');
+    const wrap = document.getElementById('projet_autre_wrap');
+    const input = document.getElementById('projet_autre');
+    const autre = sel && sel.value === 'autre';
+    if (wrap) wrap.style.display = autre ? '' : 'none';
+    if (input) {
+        input.required = !!autre;
+        if (!autre) input.value = '';
+    }
+}
+
 function fillArticleInfo(selectElement) {
     const selectedOption = selectElement.options[selectElement.selectedIndex];
     const designation = selectedOption.getAttribute('data-designation');
     const unite = selectedOption.getAttribute('data-unite');
     const row = selectElement.closest('tr');
-    
-    if (designation) {
-        row.querySelector('.designation').value = designation;
-    }
-    
-    if (unite) {
-        const uniteBadge = row.querySelector('.unite-mesure');
-        const uniteInput = row.querySelector('.unite-mesure-input');
-        if (uniteBadge) uniteBadge.textContent = unite;
-        if (uniteInput) uniteInput.value = unite;
+    const designationInput = row.querySelector('.designation');
+    const uniteBadge = row.querySelector('.unite-mesure');
+    const uniteInput = row.querySelector('.unite-mesure-input');
+
+    if (selectedOption.value) {
+        if (designation && designationInput) designationInput.value = designation;
+        if (unite) {
+            if (uniteBadge) uniteBadge.textContent = unite;
+            if (uniteInput) uniteInput.value = unite;
+        }
+    } else {
+        if (designationInput) {
+            designationInput.value = '';
+            designationInput.placeholder = 'Ex. Transport voyages de gravier';
+        }
+        if (uniteBadge) uniteBadge.textContent = 'Forfait';
+        if (uniteInput) uniteInput.value = 'Forfait';
     }
 }
 

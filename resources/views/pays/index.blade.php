@@ -17,10 +17,14 @@
                 <i class="fas fa-globe me-2"></i>Liste des Pays
             </h2>
             <div class="app-card-actions">
+                @if(auth()->user()->hasPermission('pays.export.pdf'))
                 <x-export-pdf-button :route="route('liste.export.pdf', 'pays')" />
+                @endif
+                @if(auth()->user()->hasPermission('pays.create'))
                 <a href="{{ route('pays.create') }}" class="app-btn app-btn-primary app-btn-icon">
                     <i class="fas fa-plus"></i> Ajouter un pays
                 </a>
+                @endif
             </div>
         </div>
 
@@ -69,6 +73,7 @@
                                         </a>
                                     </li>
                                     <li><hr class="dropdown-divider"></li>
+                                    @if(auth()->user()->hasPermission('pays.destroy'))
                                     <li>
                                         <form action="{{ route('pays.destroy', $p->id) }}" method="POST" class="delete-form">
                                             @csrf
@@ -78,6 +83,7 @@
                                             </button>
                                         </form>
                                     </li>
+                                    @endif
                                 </ul>
                             </div>
                         </td>

@@ -11,7 +11,7 @@
     </div>
     
     <div class="dashboard-grid">
-         @if(auth()->user()->hasPermission('bu.show'))
+         @if(auth()->user()->peutVoirUi('card.bu.liste'))
         <a href="{{ route('bu.index') }}" class="dashboard-card primary">
             <div class="card-icon">
                 <i class="fas fa-list-ul"></i>
@@ -22,7 +22,7 @@
             </div>
         </a>
         @endif
-         @if(auth()->user()->hasPermission('bu.create'))
+         @if(auth()->user()->peutVoirUi('card.bu.create'))
         <a href="{{ route('bu.create') }}" class="dashboard-card success">
             <div class="card-icon">
                 <i class="fas fa-plus-circle"></i>

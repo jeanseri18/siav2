@@ -180,7 +180,7 @@
             @if($demandeAchat->projet)
             <div class="info-row">
                 <div class="info-label">Projet:</div>
-                <div class="info-value">{{ $demandeAchat->projet->nom_projet }}</div>
+                <div class="info-value">{{ \App\Support\ImputationProjet::libelleAffiche($demandeAchat->projet_id, $demandeAchat->projet_autre, $demandeAchat->projet->nom_projet ?? null) }}</div>
             </div>
             <div class="info-row">
                 <div class="info-label">Code projet:</div>

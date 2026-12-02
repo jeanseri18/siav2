@@ -11,7 +11,9 @@
                         <i class="fas fa-truck"></i>
                         Gestion des réceptions
                     </h3>
+                    @if(auth()->user()->hasPermission('receptions.export.pdf'))
                     <x-export-pdf-button :route="route('receptions.export.pdf')" class="btn btn-sm btn-outline-light" />
+                    @endif
                 </div>
 
                 <div class="card-body receptions-card-body">
@@ -73,6 +75,7 @@
                                         <thead>
                                             <tr>
                                                 <th>Référence</th>
+                                                <th>Projet</th>
                                                 <th>Fournisseur</th>
                                                 <th>Date commande</th>
                                                 <th>Date livraison prévue</th>
@@ -87,12 +90,20 @@
                                                     $totalQuantite = $bonCommande->lignes->sum('quantite');
                                                     $totalRecue = $bonCommande->lignes->sum('quantite_recue');
                                                     $pourcentage = $totalQuantite > 0 ? round(($totalRecue / $totalQuantite) * 100, 1) : 0;
+                                                    $projetBcLibelle = \App\Support\ImputationProjet::depuisBc($bonCommande);
                                                 @endphp
                                                 <tr>
                                                     <td>
                                                         <span class="receptions-ref">{{ $bonCommande->reference }}</span>
                                                     </td>
-                                                    <td>{{ $bonCommande->fournisseur->nom ?? 'N/A' }}</td>
+                                                    <td>
+                                                        @if($projetBcLibelle !== '—')
+                                                            <span title="{{ $projetBcLibelle }}">{{ \Illuminate\Support\Str::limit($projetBcLibelle, 40) }}</span>
+                                                        @else
+                                                            <span class="text-muted">—</span>
+                                                        @endif
+                                                    </td>
+                                                    <td>{{ $bonCommande->fournisseur->nom ?? $bonCommande->fournisseur->nom_raison_sociale ?? 'N/A' }}</td>
                                                     <td>{{ \Carbon\Carbon::parse($bonCommande->date_commande)->format('d/m/Y') }}</td>
                                                     <td>
                                                         @if($bonCommande->date_livraison_prevue)
@@ -137,28 +148,36 @@
                                                                 Actions
                                                             </button>
                                                             <ul class="dropdown-menu dropdown-menu-end receptions-dropdown-menu shadow border-0">
+                                                                @if(auth()->user()->hasPermission('receptions.show'))
                                                                 <li>
-                                                                    <a class="dropdown-item" href="{{ route('receptions.show', $bonCommande->id) }}">
+                                                                    <a class="dropdown-item" href="{{ route('receptions.show', ['reception' => $bonCommande->id, 'bon' => 1]) }}">
                                                                         <i class="fas fa-eye me-2 text-primary"></i>Voir les détails
                                                                     </a>
                                                                 </li>
+                                                                @endif
                                                                 @if($pourcentage < 100)
+                                                                    @if(auth()->user()->hasPermission('receptions.create'))
                                                                     <li>
                                                                         <a class="dropdown-item" href="{{ route('receptions.create', $bonCommande->id) }}">
                                                                             <i class="fas fa-truck-loading me-2 text-primary"></i>Effectuer réception
                                                                         </a>
                                                                     </li>
+                                                                    @endif
+                                                                    @if(auth()->user()->hasPermission('receptions.non-conformite.create'))
                                                                     <li>
                                                                         <a class="dropdown-item" href="{{ route('receptions.non-conformite.create', $bonCommande->id) }}">
                                                                             <i class="fas fa-exclamation-triangle me-2 text-warning"></i>Signaler une non-conformité
                                                                         </a>
                                                                     </li>
+                                                                    @endif
                                                                 @endif
+                                                                @if(auth()->user()->hasPermission('receptions.history'))
                                                                 <li>
                                                                     <a class="dropdown-item" href="{{ route('receptions.history', $bonCommande->id) }}">
                                                                         <i class="fas fa-history me-2 text-muted"></i>Historique
                                                                     </a>
                                                                 </li>
+                                                                @endif
                                                             </ul>
                                                         </div>
                                                     </td>
@@ -194,6 +213,7 @@
                                             <tr>
                                                 <th>N°</th>
                                                 <th>Bon de commande</th>
+                                                <th>Projet</th>
                                                 <th>Unité(s)</th>
                                                 <th>Date</th>
                                                 <th>Statut</th>
@@ -203,11 +223,21 @@
                                         </thead>
                                         <tbody>
                                             @foreach($receptions as $reception)
+                                                @php
+                                                    $projetRecLibelle = \App\Support\ImputationProjet::depuisBc($reception->bonCommande);
+                                                @endphp
                                                 <tr>
                                                     <td><span class="receptions-ref">{{ $reception->numero_reception }}</span></td>
                                                     <td>
                                                         <div class="fw-semibold">{{ $reception->bonCommande->reference ?? 'N/A' }}</div>
-                                                        <small class="text-muted">{{ $reception->bonCommande->fournisseur->nom ?? '' }}</small>
+                                                        <small class="text-muted">{{ $reception->bonCommande->fournisseur->nom ?? $reception->bonCommande->fournisseur->nom_raison_sociale ?? '' }}</small>
+                                                    </td>
+                                                    <td>
+                                                        @if($projetRecLibelle !== '—')
+                                                            <span title="{{ $projetRecLibelle }}">{{ \Illuminate\Support\Str::limit($projetRecLibelle, 40) }}</span>
+                                                        @else
+                                                            <span class="text-muted">—</span>
+                                                        @endif
                                                     </td>
                                                     <td>
                                                         @php
@@ -239,12 +269,16 @@
                                                     </td>
                                                     <td class="text-end font-monospace">{{ number_format((float) $reception->quantite_totale_recue, 2, ',', ' ') }}</td>
                                                     <td class="text-end">
+                                                        @if(auth()->user()->hasPermission('receptions.show'))
                                                         <a class="btn btn-sm receptions-btn-icon" href="{{ route('receptions.show', $reception->id) }}" title="Voir">
                                                             <i class="fas fa-eye"></i>
                                                         </a>
+                                                        @endif
+                                                        @if(auth()->user()->hasPermission('receptions.bon-livraison.pdf'))
                                                         <a class="btn btn-sm btn-outline-danger" href="{{ route('receptions.bon-livraison.pdf', $reception->id) }}" target="_blank" title="Bon de livraison fournisseur PDF">
                                                             <i class="fas fa-file-pdf"></i>
                                                         </a>
+                                                        @endif
                                                     </td>
                                                 </tr>
                                             @endforeach

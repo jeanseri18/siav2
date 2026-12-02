@@ -12,7 +12,8 @@ class Devis extends Model
     protected $fillable = [
         'client_id', 
         'numero_client', 
-        'nom_client', 
+        'nom_client',
+        'description',
         'commentaire',
         'total_ht', 
         'tva', 

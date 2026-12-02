@@ -85,6 +85,15 @@
             <h2>Détail du DQE</h2>
             <h4>Contrat : {{ $contrat->nom_contrat }}</h4>
             <p>Référence : {{ $dqe->reference ?? 'Sans référence' }}</p>
+            @php $coefEffectif = $dqe->coefEloignementEffectif(); @endphp
+            <p>Coefficient d'éloignement :
+                @if($coefEffectif !== null)
+                    <strong>{{ number_format($coefEffectif, 2, ',', ' ') }} %</strong>
+                    <span class="text-muted">({{ $dqe->coefEloignementDefiniAuContrat() ? 'contrat' : 'DQE' }})</span>
+                @else
+                    <span class="text-muted">non défini</span>
+                @endif
+            </p>
             <p>Statut : 
                 @if($dqe->statut == 'brouillon')
                     <span class="badge bg-warning">Brouillon</span>
@@ -169,7 +178,7 @@
                                             <td>{{ $ligne->designation }}</td>
                                             <td style="text-align: center;">{{ $ligne->section }}</td>
                                             <td style="text-align: center;">{{ $ligne->unite }}</td>
-                                            <td style="text-align: right;">{{ number_format($ligne->quantite, 2, ',', ' ') }}</td>
+                                            <td style="text-align: right;">{{ number_format((float) $ligne->quantite, 4, ',', ' ') }}</td>
                                             <td style="text-align: right; white-space: nowrap;">{{ number_format($ligne->pu_ht, 2, ',', ' ') }} FCFA</td>
                                             <td style="text-align: right; white-space: nowrap;">{{ number_format($ligne->montant_ht, 2, ',', ' ') }} FCFA</td>
                                         </tr>
@@ -187,6 +196,42 @@
                             <td colspan="6" style="text-align: right;"><strong>TOTAL HT:</strong></td>
                             <td style="text-align: right; white-space: nowrap;">
                                 <strong>{{ number_format($dqe->montant_total_ht, 2, ',', ' ') }} FCFA</strong>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td colspan="6" style="text-align: right;">
+                                <strong>TOTAL HT avec éloignement
+                                    @if($coefEffectif !== null)
+                                        {{ number_format($coefEffectif, 2, ',', ' ') }} %
+                                    @else
+                                        (non défini)
+                                    @endif
+                                    :
+                                </strong>
+                            </td>
+                            <td style="text-align: right; white-space: nowrap;">
+                                <strong>{{ number_format($dqe->montantHtAvecEloignement(), 2, ',', ' ') }} FCFA</strong>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td colspan="6" style="text-align: right;"><strong>TOTAL TTC :</strong></td>
+                            <td style="text-align: right; white-space: nowrap;">
+                                <strong>{{ number_format($dqe->montant_total_ttc, 2, ',', ' ') }} FCFA</strong>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td colspan="6" style="text-align: right;">
+                                <strong>TOTAL TTC avec éloignement
+                                    @if($coefEffectif !== null)
+                                        {{ number_format($coefEffectif, 2, ',', ' ') }} %
+                                    @else
+                                        (non défini)
+                                    @endif
+                                    :
+                                </strong>
+                            </td>
+                            <td style="text-align: right; white-space: nowrap;">
+                                <strong>{{ number_format($dqe->montantTtcAvecEloignement(), 2, ',', ' ') }} FCFA</strong>
                             </td>
                         </tr>
                     </tfoot>

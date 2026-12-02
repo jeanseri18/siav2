@@ -37,7 +37,16 @@
                         </div>
                     @endif
 
-
+                    @if($errors->any())
+                        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                            <ul class="mb-0">
+                                @foreach($errors->all() as $error)
+                                    <li>{{ $error }}</li>
+                                @endforeach
+                            </ul>
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        </div>
+                    @endif
 
                     <!-- Informations générales -->
                     <div class="row mb-4">
@@ -66,6 +75,7 @@
                                                         'rejetee' => 'danger',
                                                         'en_cours' => 'info',
                                                         'livree' => 'primary',
+                                                        'receptionnee' => 'success',
                                                         default => 'secondary'
                                                     };
                                                 @endphp
@@ -181,51 +191,39 @@
                                         <table class="table table-bordered">
                                             <thead>
                                                 <tr>
+                                                    <th>Réf.</th>
                                                     <th>Article</th>
-                                                    <th>Quantité demandée</th>
-                                                    <th>Quantité approuvée</th>
-                                                    <th>Quantité livrée</th>
+                                                    <th>Qté souhaitée</th>
+                                                    @if(in_array($demandeRavitaillement->statut, ['approuvee', 'en_cours', 'livree'], true))
+                                                        <th>Qté livrée</th>
+                                                    @endif
                                                     <th>Unité</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
                                                 @forelse($demandeRavitaillement->lignes as $ligne)
                                                     <tr>
-                                                        <td>
-                                                            @if($ligne->article)
-                                                                {{ $ligne->article->nom }}
-                                                                @if($ligne->article->reference)
-                                                                    <br><small class="text-muted">Réf: {{ $ligne->article->reference }}</small>
-                                                                @endif
-                                                            @else
-                                                                N/A
-                                                            @endif
-                                                        </td>
+                                                        <td>{{ $ligne->article->reference ?? '—' }}</td>
+                                                        <td>{{ $ligne->article->nom ?? 'N/A' }}</td>
                                                         <td>{{ number_format($ligne->quantite_demandee, 3) }}</td>
-                                                        <td>
-                                                            @if($ligne->quantite_approuvee)
-                                                                {{ number_format($ligne->quantite_approuvee, 3) }}
-                                                            @else
-                                                                -
-                                                            @endif
-                                                        </td>
-                                                        <td>
-                                                            @if($ligne->quantite_livree)
-                                                                {{ number_format($ligne->quantite_livree, 3) }}
-                                                            @else
-                                                                -
-                                                            @endif
-                                                        </td>
+                                                        @if(in_array($demandeRavitaillement->statut, ['approuvee', 'en_cours', 'livree'], true))
+                                                            <td>
+                                                                @if($ligne->quantite_livree)
+                                                                    {{ number_format($ligne->quantite_livree, 3) }}
+                                                                @else
+                                                                    —
+                                                                @endif
+                                                            </td>
+                                                        @endif
                                                         <td>
                                                             @if($ligne->uniteMesure)
                                                                 {{ $ligne->uniteMesure->nom }}
                                                             @elseif($ligne->article && $ligne->article->uniteMesure)
                                                                 {{ $ligne->article->uniteMesure->nom }}
                                                             @else
-                                                                -
+                                                                —
                                                             @endif
                                                         </td>
-                                                        
                                                     </tr>
                                                 @empty
                                                     <tr>
@@ -283,22 +281,28 @@
                                                 <table class="table table-bordered">
                                                     <thead>
                                                         <tr>
+                                                            <th>Réf.</th>
                                                             <th>Article</th>
-                                                            <th>Qté Approuvée</th>
-                                                            <th>Déjà Livré</th>
-                                                            <th>A Livrer</th>
+                                                            <th>Qté souhaitée</th>
+                                                            <th>Qté livrée</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
                                                         @foreach($demandeRavitaillement->lignes as $ligne)
                                                             <tr>
+                                                                <td>{{ $ligne->article->reference ?? '—' }}</td>
                                                                 <td>{{ $ligne->article->nom }}</td>
-                                                                <td>{{ $ligne->quantite_approuvee }}</td>
-                                                                <td>{{ $ligne->quantite_livree }}</td>
+                                                                <td>{{ number_format($ligne->quantite_demandee, 3) }}</td>
                                                                 <td>
                                                                     <input type="hidden" name="lignes[{{ $loop->index }}][id]" value="{{ $ligne->id }}">
-                                                                    <input type="number" name="lignes[{{ $loop->index }}][quantite_a_livrer]" class="form-control" 
-                                                                           value="{{ max(0, $ligne->quantite_approuvee - $ligne->quantite_livree) }}" min="0" step="0.001">
+                                                                    <input type="number"
+                                                                           name="lignes[{{ $loop->index }}][quantite_a_livrer]"
+                                                                           class="form-control"
+                                                                           value=""
+                                                                           min="0"
+                                                                           step="0.001"
+                                                                           placeholder="Saisir la qté livrée"
+                                                                           required>
                                                                 </td>
                                                             </tr>
                                                         @endforeach
@@ -319,9 +323,9 @@
                                                     </div>
                                                 </div>
                                             </div>
-                                             @if(auth()->user()->hasPermission('demandes-ravitaillement.store'))
+                                            @if(auth()->user()->hasPermission('demandes-ravitaillement.livrer') || auth()->user()->hasPermission('demandes-ravitaillement.store') || auth()->user()->role === 'gestionnaire_stock')
                                             <button type="submit" class="btn btn-primary w-100">
-                                                <i class="fas fa-save me-2"></i>Enregistrer la livraison
+                                                <i class="fas fa-truck me-2"></i>Livré
                                             </button>
                                             @endif
                                         </form>
@@ -332,7 +336,18 @@
                     @endif
 
                     <!-- Action pour Réceptionner (Chef Chantier) -->
-                    @if($demandeRavitaillement->statut === 'livree' || $demandeRavitaillement->statut === 'en_cours')
+                    @php
+                        $lignesAReceptionner = $demandeRavitaillement->lignes->filter(
+                            fn ($l) => (float) $l->quantite_livree > (float) ($l->quantite_recue ?? 0)
+                        );
+                        $receptionDejaFaite = $demandeRavitaillement->statut === 'receptionnee'
+                            || (
+                                in_array($demandeRavitaillement->statut, ['livree', 'en_cours'], true)
+                                && $demandeRavitaillement->lignes->contains(fn ($l) => (float) $l->quantite_livree > 0)
+                                && $lignesAReceptionner->isEmpty()
+                            );
+                    @endphp
+                    @if(in_array($demandeRavitaillement->statut, ['livree', 'en_cours'], true) && $lignesAReceptionner->isNotEmpty())
                         <div class="row mb-4">
                             <div class="col-12">
                                 <div class="card border-success">
@@ -340,7 +355,7 @@
                                         <h5 class="card-title mb-0"><i class="fas fa-check-circle me-2"></i>Réception (Chef Chantier)</h5>
                                     </div>
                                     <div class="card-body">
-                                        <form action="{{ route('demandes-ravitaillement.receptionner', $demandeRavitaillement) }}" method="POST">
+                                        <form action="{{ route('demandes-ravitaillement.receptionner', $demandeRavitaillement) }}" method="POST" id="form-reception-ravitaillement">
                                             @csrf
                                             <div class="table-responsive mb-3">
                                                 <table class="table table-bordered">
@@ -353,30 +368,36 @@
                                                         </tr>
                                                     </thead>
                                                     <tbody>
-                                                        @foreach($demandeRavitaillement->lignes as $ligne)
-                                                            @if($ligne->quantite_livree > 0)
+                                                        @foreach($lignesAReceptionner->values() as $idxReception => $ligne)
                                                                 <tr>
                                                                     <td>{{ $ligne->article->nom }}</td>
-                                                                    <td>{{ $ligne->quantite_livree }}</td>
+                                                                    <td>{{ number_format((float) $ligne->quantite_livree, 3, '.', '') }}</td>
                                                                     <td>
-                                                                        <input type="hidden" name="lignes[{{ $loop->index }}][id]" value="{{ $ligne->id }}">
-                                                                        <input type="number" name="lignes[{{ $loop->index }}][quantite_recue]" class="form-control" 
-                                                                               value="{{ $ligne->quantite_livree }}" min="0" step="0.001">
+                                                                        <input type="hidden" name="lignes[{{ $idxReception }}][id]" value="{{ $ligne->id }}">
+                                                                        <input type="number"
+                                                                               name="lignes[{{ $idxReception }}][quantite_recue]"
+                                                                               class="form-control"
+                                                                               lang="en"
+                                                                               inputmode="decimal"
+                                                                               value="{{ old('lignes.'.$idxReception.'.quantite_recue', rtrim(rtrim(number_format((float) $ligne->quantite_livree, 3, '.', ''), '0'), '.') ?: '0') }}"
+                                                                               min="0"
+                                                                               max="{{ number_format((float) $ligne->quantite_livree, 3, '.', '') }}"
+                                                                               step="0.001"
+                                                                               required>
                                                                     </td>
                                                                     <td>
-                                                                        <input type="text" name="lignes[{{ $loop->index }}][motif_retour]" class="form-control" placeholder="Motif si refus...">
+                                                                        <input type="text" name="lignes[{{ $idxReception }}][motif_retour]" class="form-control" placeholder="Motif si refus..." value="{{ old('lignes.'.$idxReception.'.motif_retour') }}">
                                                                     </td>
                                                                 </tr>
-                                                            @endif
                                                         @endforeach
                                                     </tbody>
                                                 </table>
                                             </div>
                                             <div class="form-group mb-3">
                                                 <label class="form-label">Date de réception</label>
-                                                <input type="date" name="date_reception" class="form-control" value="{{ date('Y-m-d') }}" required>
+                                                <input type="date" name="date_reception" class="form-control" value="{{ old('date_reception', date('Y-m-d')) }}" required>
                                             </div>
-                                            <button type="submit" class="btn btn-success w-100">
+                                            <button type="submit" class="btn btn-success w-100" id="btn-confirmer-reception">
                                                 <i class="fas fa-check me-2"></i>Confirmer la réception
                                             </button>
                                         </form>
@@ -384,10 +405,17 @@
                                 </div>
                             </div>
                         </div>
+                    @elseif($receptionDejaFaite)
+                        <div class="alert alert-success mb-4">
+                            <i class="fas fa-check-circle me-2"></i>Réception confirmée par le chef de chantier. Quantité déduite du « Ravitaillement en cours ».
+                        </div>
                     @endif
 
-                    <!-- Action pour Valider Retour (Gestionnaire) - S'affiche toujours pour permettre correction manuelle -->
-                    @if($demandeRavitaillement->statut === 'livree' || $demandeRavitaillement->statut === 'en_cours')
+                    <!-- Action pour Valider Retour (Gestionnaire) -->
+                    @php
+                        $lignesRetourPending = $demandeRavitaillement->lignes->filter(fn ($l) => (float) $l->quantite_retournee > 0 && ! $l->retour_valide);
+                    @endphp
+                    @if($demandeRavitaillement->statut === 'receptionnee' && $lignesRetourPending->isNotEmpty())
                          <div class="row mb-4">
                             <div class="col-12">
                                 <div class="card border-warning">
@@ -395,7 +423,7 @@
                                         <h5 class="card-title mb-0"><i class="fas fa-undo me-2"></i>Valider Retour Stock (Gestionnaire)</h5>
                                     </div>
                                     <div class="card-body">
-                                        <p class="text-muted small">Utilisez ce formulaire pour réintégrer des articles refusés au stock.</p>
+                                        <p class="text-muted small">Réintégrez au stock les quantités refusées à la réception.</p>
                                         <form action="{{ route('demandes-ravitaillement.valider-retour', $demandeRavitaillement) }}" method="POST">
                                             @csrf
                                             <div class="table-responsive mb-3">
@@ -403,17 +431,23 @@
                                                     <thead>
                                                         <tr>
                                                             <th>Article</th>
-                                                            <th>Quantité à réintégrer</th>
+                                                            <th>Qté à réintégrer</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
-                                                        @foreach($demandeRavitaillement->lignes as $ligne)
+                                                        @foreach($lignesRetourPending as $i => $ligne)
                                                             <tr>
                                                                 <td>{{ $ligne->article->nom }}</td>
                                                                 <td>
-                                                                    <input type="hidden" name="lignes[{{ $loop->index }}][article_id]" value="{{ $ligne->article_id }}">
-                                                                    <input type="number" name="lignes[{{ $loop->index }}][quantite_retour]" class="form-control form-control-sm" 
-                                                                           value="0" min="0" step="0.001">
+                                                                    <input type="hidden" name="lignes[{{ $i }}][article_id]" value="{{ $ligne->article_id }}">
+                                                                    <input type="number"
+                                                                           name="lignes[{{ $i }}][quantite_retour]"
+                                                                           class="form-control form-control-sm"
+                                                                           lang="en"
+                                                                           value="{{ number_format((float) $ligne->quantite_retournee, 3, '.', '') }}"
+                                                                           min="0"
+                                                                           max="{{ number_format((float) $ligne->quantite_retournee, 3, '.', '') }}"
+                                                                           step="0.001">
                                                                 </td>
                                                             </tr>
                                                         @endforeach
@@ -447,9 +481,9 @@
                                                         <label for="commentaires_approbation" class="form-label">Commentaires d'approbation</label>
                                                         <textarea class="form-control" id="commentaires_approbation" name="commentaires" rows="3" placeholder="Commentaires optionnels..."></textarea>
                                                     </div>
-                                                    @if(auth()->user()->hasPermission('demandes-ravitaillement.approuver'))
-                                                    <button type="submit" class="btn btn-success" onclick="return confirm('Êtes-vous sûr de vouloir approuver cette demande ?')">
-                                                        <i class="fas fa-check"></i> Approuver
+                                                    @if(auth()->user()->hasPermission('demandes-ravitaillement.approuver') || auth()->user()->role === 'chef_chantier')
+                                                    <button type="submit" class="btn btn-success" onclick="return confirm('Valider cette demande de ravitaillement ? Elle sera transmise au gestionnaire de stock.')">
+                                                        <i class="fas fa-check"></i> Valider la demande
                                                     </button>
                                                     @endif
                                                 </form>

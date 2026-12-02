@@ -10,9 +10,11 @@
                 <div class="card-header">
                     <h3 class="card-title">Frais généraux - {{ $dqe->code }}</h3>
                     <div class="card-tools">
+                        @if(auth()->user()->hasPermission('dqe.edit') || auth()->user()->hasPermission('dqe.index') || auth()->user()->hasPermission('contrats.frais-generaux.index'))
                         <a href="{{ route('dqe.edit', $dqe) }}" class="btn btn-secondary">
                             <i class="fas fa-arrow-left"></i> Retour au DQE
                         </a>
+                        @endif
                     </div>
                 </div>
                 <div class="card-body">

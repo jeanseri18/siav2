@@ -136,12 +136,14 @@
                                 @endphp
                                 <tr>
                                     <td>
-                                        <strong class="reception-article-name">{{ $ligne->article->nom }}</strong>
-                                        @if($ligne->article->description)
+                                        <strong class="reception-article-name">{{ $ligne->libelle_ligne }}</strong>
+                                        @if($ligne->isPrestation())
+                                            <br><span class="badge bg-secondary">Hors stock</span>
+                                        @elseif($ligne->article?->description)
                                             <br><small class="text-muted">{{ Str::limit($ligne->article->description, 50) }}</small>
                                         @endif
                                     </td>
-                                    <td><code class="reception-code">{{ $ligne->article->reference_fournisseur ?? $ligne->article->reference }}</code></td>
+                                    <td><code class="reception-code">{{ $ligne->article?->reference_fournisseur ?? $ligne->article?->reference ?? 'Prest.' }}</code></td>
                                     <td class="text-end"><span class="badge reception-badge-qty bg-primary-subtle text-primary border border-primary-subtle">{{ $ligne->quantite }}</span></td>
                                     <td class="text-end"><span class="badge bg-success-subtle text-success border border-success-subtle">{{ $ligne->quantite_recue }}</span></td>
                                     <td class="text-end">

@@ -8,13 +8,16 @@ use App\Models\ClientFournisseur;
 use App\Models\DemandeApprovisionnement;
 use App\Models\DemandeAchat;
 use App\Models\DemandeCotation;
+use App\Models\DemandeDepense;
 use App\Models\FournisseurDemandeCotation;
 use App\Models\Projet;
 use App\Models\Article;
 use App\Models\Reference;
 use App\Models\ModePaiement;
 use App\Models\Monnaie;
+use App\Models\RegimeImposition;
 use App\Http\Controllers\Concerns\ExportsListPdf;
+use App\Support\ImputationProjet;
 use App\Support\PdfBranding;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -24,32 +27,81 @@ class BonCommandeController extends Controller
 {
     use ExportsListPdf;
 
-    public function index()
+    public function index(\Illuminate\Http\Request $request)
     {
-        $bonCommandes = BonCommande::with(['fournisseur', 'user', 'demandeApprovisionnement', 'demandeAchat'])->get();
-        return view('bon_commandes.index', compact('bonCommandes'));
+        $all = BonCommande::with([
+            'fournisseur',
+            'user',
+            'projet',
+            'demandeApprovisionnement.projet',
+            'demandeAchat.projet',
+            'demandeAchat.demandeApprovisionnement.projet',
+            'demandeCotation.demandeAchat.projet',
+            'demandeCotation.demandeAchat.demandeApprovisionnement.projet',
+            'demandeDepense.projet',
+        ])->get();
+
+        $onglet = $request->get('onglet', 'en_cours');
+        if (! in_array($onglet, ['en_cours', 'termine', 'refuse'], true)) {
+            $onglet = 'en_cours';
+        }
+
+        $estRefuse = fn (BonCommande $bc) => in_array($bc->statut, ['annulée', 'rejetée'], true);
+        $estTermine = fn (BonCommande $bc) => ! $estRefuse($bc) && (
+            $bc->validee_dg_at !== null || in_array($bc->statut, ['livrée', 'reçu'], true)
+        );
+
+        $counts = [
+            'en_cours' => $all->reject(fn (BonCommande $bc) => $estTermine($bc) || $estRefuse($bc))->count(),
+            'termine' => $all->filter($estTermine)->count(),
+            'refuse' => $all->filter($estRefuse)->count(),
+        ];
+
+        $bonCommandes = match ($onglet) {
+            'termine' => $all->filter($estTermine)->values(),
+            'refuse' => $all->filter($estRefuse)->values(),
+            default => $all->reject(fn (BonCommande $bc) => $estTermine($bc) || $estRefuse($bc))->values(),
+        };
+
+        $tauxTvaParFournisseur = $this->tauxTvaParFournisseur(
+            $all->pluck('fournisseur')->filter()->unique('id')->values()
+        );
+
+        return view('bon_commandes.index', compact('bonCommandes', 'all', 'onglet', 'counts', 'tauxTvaParFournisseur'));
     }
 
     public function exportListePdf()
     {
-        $bonCommandes = BonCommande::with('fournisseur')
+        $bonCommandes = BonCommande::with(['fournisseur', 'user'])
             ->orderByDesc('date_commande')
             ->get();
+        $tauxTvaParFournisseur = $this->tauxTvaParFournisseur(
+            $bonCommandes->pluck('fournisseur')->filter()->unique('id')->values()
+        );
 
         $rows = [];
         foreach ($bonCommandes as $bonCommande) {
+            $taux = (float) ($tauxTvaParFournisseur[(string) $bonCommande->fournisseur_id] ?? 0);
+            $ht = (float) ($bonCommande->montant_total ?? 0);
+            $tva = $ht * $taux / 100;
             $rows[] = [
                 $bonCommande->reference,
                 $bonCommande->date_commande?->format('d/m/Y') ?? '—',
                 $bonCommande->fournisseur?->nom_raison_sociale ?? '—',
-                number_format((float) ($bonCommande->montant_total ?? 0), 0, ',', ' ').' FCFA',
+                trim(($bonCommande->user->prenom ?? '').' '.($bonCommande->user->nom ?? '')) ?: '—',
+                number_format($ht, 0, ',', ' ').' FCFA',
+                rtrim(rtrim(number_format($taux, 2, ',', ' '), '0'), ',').' %',
+                number_format($tva, 0, ',', ' ').' FCFA',
+                number_format($ht + $tva, 0, ',', ' ').' FCFA',
+                $bonCommande->fournisseur?->mode_paiement ?: ($bonCommande->mode_reglement ?: '—'),
+                $bonCommande->fournisseur?->delai_paiement ?: ($bonCommande->conditions_paiement ?: '—'),
                 $bonCommande->statut ?? '—',
             ];
         }
 
         return $this->streamListPdf(
             'Liste des bons de commande',
-            ['Référence', 'Date', 'Fournisseur', 'Montant', 'Statut'],
+            ['Référence', 'Date', 'Fournisseur', 'Créé par', 'Montant HT', 'Taux TVA', 'Montant TVA', 'Montant total', 'Mode de règlement', 'Condition de paiement', 'Statut'],
             $rows,
             'liste-bons-commande'
         );
@@ -66,18 +118,44 @@ class BonCommandeController extends Controller
 
         if ($request->filled('demande_achat_id')) {
             $da = DemandeAchat::find($request->demande_achat_id);
-            if ($da && !$da->peutAssocierNouveauBonCommande()) {
+            if ($da && ! $da->peutAssocierNouveauBonCommande(
+                $request->filled('demande_cotation_id') ? (int) $request->demande_cotation_id : null
+            )) {
                 return redirect()->route('demande-achats.show', $da)
                     ->with('error', 'Un bon de commande actif existe déjà pour cette demande d\'achat (créé ou validé). Création d\'un second bon impossible tant qu\'il n\'est pas annulé.');
             }
         }
 
+        $depenseLancee = null;
+        if ($request->filled('demande_depense_id')) {
+            $depenseLancee = DemandeDepense::with(['lignes', 'projet'])->find($request->demande_depense_id);
+            if (! $depenseLancee || ! $depenseLancee->peutGenererBonCommande()) {
+                return redirect()->route('caisse.demande-liste')
+                    ->with('error', 'Seule une demande de dépense fournisseur validée par le DG peut générer un bon de commande.');
+            }
+            $bcExistant = BonCommande::where('demande_depense_id', $depenseLancee->id)
+                ->where('statut', '!=', 'annulée')
+                ->first();
+            if ($bcExistant) {
+                return redirect()->route('bon-commandes.show', $bcExistant)
+                    ->with('error', 'Un bon de commande existe déjà pour cette demande de dépense.');
+            }
+        }
+
         $fournisseurs = ClientFournisseur::where('type', 'Fournisseur')->where('statut', 'Actif')->get();
-        $fournisseursPaiementMap = $fournisseurs->mapWithKeys(function (ClientFournisseur $f) {
+        if ($depenseLancee) {
+            $fournisseurs = $this->assurerModeleDansListe(
+                $fournisseurs,
+                ClientFournisseur::find($depenseLancee->beneficiaire_id)
+            );
+        }
+        $tauxTvaParFournisseur = $this->tauxTvaParFournisseur($fournisseurs);
+        $fournisseursPaiementMap = $fournisseurs->mapWithKeys(function (ClientFournisseur $f) use ($tauxTvaParFournisseur) {
             return [
                 (string) $f->id => [
                     'mode_paiement' => $f->mode_paiement,
                     'delai_reglement' => $this->normalizeDelaiPourSelect($f->delai_paiement),
+                    'taux_tva' => $tauxTvaParFournisseur[(string) $f->id] ?? 0,
                 ],
             ];
         });
@@ -87,24 +165,59 @@ class BonCommandeController extends Controller
             ->where(function ($q) {
                 $q->whereDoesntHave('demandeAchats')
                     ->orWhereHas('demandeAchats', function ($q2) {
-                        $q2->where('statut', 'approuvée');
+                        $q2->whereIn('statut', ['approuvée', 'traitée']);
                     });
             })
             ->get();
-        $demandesAchat = DemandeAchat::where('statut', 'approuvée')
+        $demandesAchat = DemandeAchat::whereIn('statut', ['approuvée', 'traitée'])
             ->whereDoesntHave('bonCommandes', function ($q) {
                 $q->where('statut', '!=', 'annulée');
             })
             ->get();
-        $demandesCotation = DemandeCotation::with('demandeAchat')
+        $demandesCotation = DemandeCotation::with('demandeAchat.demandeApprovisionnement')
             ->eligiblePourBonCommande()
             ->whereDoesntHave('bonCommandes')
             ->get();
         $projets = Projet::all();
         $modesPaiement = ModePaiement::all();
         $articles = Article::with('uniteMesure')->get();
-        
-        return view('bon_commandes.create', compact('fournisseurs', 'fournisseursPaiementMap', 'demandesAppro', 'demandesAchat', 'demandesCotation', 'projets', 'modesPaiement', 'articles'));
+
+        $prefill = [];
+        if ($request->filled('demande_cotation_id')) {
+            $cotationLancee = $demandesCotation->firstWhere('id', (int) $request->demande_cotation_id)
+                ?? DemandeCotation::with('demandeAchat.demandeApprovisionnement')->find($request->demande_cotation_id);
+            if ($cotationLancee && $cotationLancee->estEligiblePourBonCommande()) {
+                $cotationLancee->loadMissing('lignes');
+                $portee = (string) $request->input('portee_lignes', 'complet');
+                if ($cotationLancee->estMixte() && ! in_array($portee, ['articles', 'prestations'], true)) {
+                    return redirect()->route('demande-cotations.show', $cotationLancee)
+                        ->with('error', 'Choisissez « Créer BC matériaux » ou « Créer BC transport ».');
+                }
+                if (! $cotationLancee->estMixte()) {
+                    $portee = 'complet';
+                }
+                if (! $demandesCotation->contains('id', $cotationLancee->id)) {
+                    $demandesCotation->push($cotationLancee);
+                }
+                $prefill = $this->prefillDepuisCotation($cotationLancee, $portee);
+                $prefill['portee_lignes'] = $portee;
+                $prefill['demande_cotation_id'] = $cotationLancee->id;
+                $demandesAchat = $this->assurerModeleDansListe($demandesAchat, $cotationLancee->demandeAchat);
+                $demandesAppro = $this->assurerModeleDansListe($demandesAppro, $cotationLancee->demandeAchat?->demandeApprovisionnement);
+            }
+        } elseif ($request->filled('demande_achat_id')) {
+            $daLancee = $demandesAchat->firstWhere('id', (int) $request->demande_achat_id)
+                ?? DemandeAchat::with(['projet', 'demandeApprovisionnement'])->find($request->demande_achat_id);
+            if ($daLancee && in_array($daLancee->statut, ['approuvée', 'traitée'], true)) {
+                $demandesAchat = $this->assurerModeleDansListe($demandesAchat, $daLancee);
+                $demandesAppro = $this->assurerModeleDansListe($demandesAppro, $daLancee->demandeApprovisionnement);
+                $prefill = $this->prefillDepuisDa($daLancee);
+            }
+        } elseif ($depenseLancee) {
+            $prefill = $this->prefillDepuisDepense($depenseLancee);
+        }
+
+        return view('bon_commandes.create', compact('fournisseurs', 'fournisseursPaiementMap', 'tauxTvaParFournisseur', 'demandesAppro', 'demandesAchat', 'demandesCotation', 'projets', 'modesPaiement', 'articles', 'prefill'));
     }
 
     public function store(Request $request)
@@ -115,40 +228,121 @@ class BonCommandeController extends Controller
             'date_livraison_prevue' => 'nullable|date|after_or_equal:date_commande',
             'conditions_paiement' => 'nullable|string',
             'notes' => 'nullable|string',
+            'objet_demande' => 'required|string|max:500',
             'mode_reglement' => 'nullable|string',
             'delai_reglement' => 'nullable|string',
-            'article_id' => 'required|array',
-            'article_id.*' => 'exists:articles,id',
+            'article_id' => 'nullable|array',
+            'article_id.*' => 'nullable|exists:articles,id',
+            'designation' => 'nullable|array',
+            'designation.*' => 'nullable|string|max:500',
             'quantite' => 'required|array',
             'quantite.*' => 'integer|min:1',
             'prix_unitaire' => 'required|array',
-            'prix_unitaire.*' => 'numeric|min:0'
+            'prix_unitaire.*' => 'numeric|min:0',
         ]);
 
+        $porteeLignes = $this->porteeDemandee($request);
+        $lignesBc = $this->filtrerLignesSelonPortee($this->normaliserLignesBonCommande($request), $porteeLignes);
+        if ($lignesBc === []) {
+            return redirect()->back()
+                ->withInput()
+                ->with('error', 'Ajoutez au moins une ligne article ou prestation (désignation + quantité + prix).');
+        }
+
         if ($request->filled('demande_cotation_id')) {
-            if (BonCommande::where('demande_cotation_id', $request->demande_cotation_id)->exists()) {
+            $cotation = DemandeCotation::with(['lignes', 'fournisseurs'])->find($request->demande_cotation_id);
+            if ($cotation && ! $cotation->peutCreerBonCommande()) {
                 return redirect()->back()
                     ->withInput()
-                    ->with('error', 'Un bon de commande existe déjà pour cette demande de cotation.');
+                    ->with('error', $cotation->messageBloquantCreationBonCommande()
+                        ?: 'La demande de cotation doit avoir un fournisseur retenu, être approuvée et validée.');
+            }
+            if ($cotation && $cotation->estMixte()) {
+                if (! in_array($porteeLignes, ['articles', 'prestations'], true)) {
+                    return redirect()->back()
+                        ->withInput()
+                        ->with('error', 'Précisez s\'il s\'agit du bon matériaux ou du bon transport.');
+                }
+                $attendu = $cotation->fournisseurRetenuPour($porteeLignes);
+                if (! $attendu || (int) $request->fournisseur_id !== (int) $attendu->fournisseur_id) {
+                    return redirect()->back()
+                        ->withInput()
+                        ->with('error', $porteeLignes === 'prestations'
+                            ? 'Le fournisseur du bon doit être celui retenu pour le transport.'
+                            : 'Le fournisseur du bon doit être celui retenu pour les matériaux.');
+                }
+            } else {
+                $porteeLignes = 'complet';
+                $lignesBc = $this->normaliserLignesBonCommande($request);
+            }
+            if ($this->bonExistePourPortee((int) $request->demande_cotation_id, $porteeLignes)) {
+                return redirect()->back()
+                    ->withInput()
+                    ->with('error', 'Un bon de commande actif existe déjà pour cette portée sur la demande de cotation.');
             }
         }
 
-        if ($request->filled('demande_achat_id')) {
-            $da = DemandeAchat::find($request->demande_achat_id);
-            if ($da && !$da->peutAssocierNouveauBonCommande()) {
+        $demandeDepenseId = null;
+        if ($request->filled('demande_depense_id')) {
+            $depense = DemandeDepense::find($request->demande_depense_id);
+            if (! $depense || ! $depense->peutGenererBonCommande()) {
                 return redirect()->back()
                     ->withInput()
-                    ->with('error', 'Un bon de commande actif existe déjà pour cette demande d\'achat. Impossible d\'en créer un second tant que le précédent n\'est pas annulé.');
+                    ->with('error', 'Seule une demande de dépense fournisseur validée par le DG peut générer un bon de commande.');
             }
+            if ((int) $request->fournisseur_id !== (int) $depense->beneficiaire_id) {
+                return redirect()->back()
+                    ->withInput()
+                    ->with('error', 'Le fournisseur du bon de commande doit être le bénéficiaire de la demande de dépense.');
+            }
+            if (BonCommande::where('demande_depense_id', $depense->id)->where('statut', '!=', 'annulée')->exists()) {
+                return redirect()->back()
+                    ->withInput()
+                    ->with('error', 'Un bon de commande existe déjà pour cette demande de dépense.');
+            }
+            $demandeDepenseId = $depense->id;
         }
 
-        if ($request->filled('demande_approvisionnement_id')) {
+        if ($request->filled('demande_approvisionnement_id')
+            && ! $request->filled('demande_cotation_id')
+            && ! $request->filled('demande_achat_id')) {
             if (DemandeAchat::where('demande_approvisionnement_id', $request->demande_approvisionnement_id)->exists()) {
                 return redirect()->back()
                     ->withInput()
                     ->with('error', 'Une demande d\'achat existe déjà pour cette demande d\'approvisionnement. Le bon de commande ne peut pas être créé directement depuis la demande d\'approvisionnement.');
             }
         }
+
+        $liens = $this->liensHeritesDeLaCotation($request->input('demande_cotation_id'));
+        $demandeAchatId = $request->input('demande_achat_id') ?: $liens['demande_achat_id'];
+        $demandeApproId = $request->input('demande_approvisionnement_id') ?: $liens['demande_approvisionnement_id'];
+        [$projetId, $projetAutre] = $this->resoudreProjetBonCommande($request, $liens, $demandeAchatId);
+        $conditionsPaiement = $request->input('conditions_paiement')
+            ?: $this->composerConditionsPaiement($request->input('mode_reglement'), $request->input('delai_reglement'));
+
+        if ($demandeAchatId) {
+            $da = DemandeAchat::find($demandeAchatId);
+            if ($da && ! $da->peutAssocierNouveauBonCommande(
+                $request->filled('demande_cotation_id') ? (int) $request->demande_cotation_id : null
+            )) {
+                return redirect()->back()
+                    ->withInput()
+                    ->with('error', 'Un bon de commande actif existe déjà pour cette demande d\'achat. Pour un second fournisseur, passez par une nouvelle cotation.');
+            }
+        }
+
+        $objetHerite = null;
+        if ($demandeDepenseId) {
+            $depenseObjet = DemandeDepense::find($demandeDepenseId);
+            $objetHerite = $depenseObjet?->objet ?: $depenseObjet?->motif;
+        } elseif ($request->filled('demande_cotation_id')) {
+            $objetHerite = \App\Support\ObjetDemande::depuisDc(DemandeCotation::find($request->demande_cotation_id));
+        } elseif ($demandeAchatId) {
+            $objetHerite = \App\Support\ObjetDemande::depuisDa(DemandeAchat::with('demandeApprovisionnement')->find($demandeAchatId));
+        } elseif ($demandeApproId) {
+            $objetHerite = \App\Support\ObjetDemande::depuisDap(DemandeApprovisionnement::find($demandeApproId));
+        }
+        $objetDemande = \App\Support\ObjetDemande::resoudre($request->objet_demande, $objetHerite);
 
         // Générer la référence
         $lastReference = Reference::where('nom', 'Code bon de commande')
@@ -159,15 +353,11 @@ class BonCommandeController extends Controller
         $newReference = $lastReference ? $lastReference->ref : 'PO_0000';
         $newReference = 'PO_' . now()->format('YmdHis');
 
-        // Calculer le montant total avec remises
         $montantTotal = 0;
-        for ($i = 0; $i < count($request->article_id); $i++) {
-            if ($request->article_id[$i] && $request->quantite[$i] > 0 && $request->prix_unitaire[$i] > 0) {
-                $montantBrut = $request->quantite[$i] * $request->prix_unitaire[$i];
-                $remise = $request->remise[$i] ?? 0;
-                $montantRemise = $montantBrut * ($remise / 100);
-                $montantTotal += $montantBrut - $montantRemise;
-            }
+        foreach ($lignesBc as $ligne) {
+            $montantBrut = $ligne['quantite'] * $ligne['prix_unitaire'];
+            $montantRemise = $montantBrut * ($ligne['remise'] / 100);
+            $montantTotal += $montantBrut - $montantRemise;
         }
 
         // Créer le bon de commande
@@ -175,34 +365,36 @@ class BonCommandeController extends Controller
             'reference' => $newReference,
             'date_commande' => $request->date_commande,
             'fournisseur_id' => $request->fournisseur_id,
-            'demande_approvisionnement_id' => $request->demande_approvisionnement_id,
-            'demande_achat_id' => $request->demande_achat_id,
-            'projet_id' => $request->projet_id,
-            'demande_cotation_id' => $request->demande_cotation_id,
+            'demande_approvisionnement_id' => $demandeApproId,
+            'demande_achat_id' => $demandeAchatId,
+            'projet_id' => $projetId,
+            'projet_autre' => $projetAutre,
+            'demande_cotation_id' => $request->demande_cotation_id ?: null,
+            'portee_lignes' => $porteeLignes,
+            'demande_depense_id' => $demandeDepenseId,
             'user_id' => Auth::id(),
             'montant_total' => $montantTotal,
             'date_livraison_prevue' => $request->date_livraison_prevue,
-            'conditions_paiement' => $request->conditions_paiement,
+            'conditions_paiement' => $conditionsPaiement,
             'notes' => $request->notes,
+            'objet_demande' => $objetDemande,
             'mode_reglement' => $request->mode_reglement,
             'delai_reglement' => $request->delai_reglement,
             'lieu_livraison' => $request->lieu_livraison,
             'statut' => 'en attente'
         ]);
 
-        // Ajouter les lignes du bon de commande
-        for ($i = 0; $i < count($request->article_id); $i++) {
-            if ($request->article_id[$i] && $request->quantite[$i] > 0 && $request->prix_unitaire[$i] > 0) {
-                LigneBonCommande::create([
-                    'bon_commande_id' => $bonCommande->id,
-                    'article_id' => $request->article_id[$i],
-                    'quantite' => $request->quantite[$i],
-                    'prix_unitaire' => $request->prix_unitaire[$i],
-                    'remise' => $request->remise[$i] ?? 0,
-                    'quantite_livree' => 0,
-                    'commentaire' => $request->commentaire[$i] ?? null
-                ]);
-            }
+        foreach ($lignesBc as $ligne) {
+            LigneBonCommande::create([
+                'bon_commande_id' => $bonCommande->id,
+                'article_id' => $ligne['article_id'],
+                'designation' => $ligne['designation'],
+                'quantite' => $ligne['quantite'],
+                'prix_unitaire' => $ligne['prix_unitaire'],
+                'remise' => $ligne['remise'],
+                'quantite_livree' => 0,
+                'commentaire' => $ligne['commentaire'],
+            ]);
         }
 
         // Enregistrer la référence
@@ -217,8 +409,22 @@ class BonCommandeController extends Controller
 
     public function show(BonCommande $bonCommande)
     {
-        $bonCommande->load(['fournisseur', 'user', 'demandeApprovisionnement', 'demandeAchat', 'lignes.article.uniteMesure']);
-        return view('bon_commandes.show', compact('bonCommande'));
+        $this->completerLiensBonCommande($bonCommande);
+        $this->completerReglementDepuisFournisseur($bonCommande);
+        $bonCommande->load([
+            'fournisseur',
+            'user',
+            'approuveParRaf',
+            'valideParDg',
+            'demandeApprovisionnement',
+            'demandeAchat.demandeApprovisionnement',
+            'demandeCotation.fournisseurs',
+            'demandeCotation.demandeAchat.demandeApprovisionnement',
+            'lignes.article.uniteMesure',
+        ]);
+        $tauxTva = $this->tauxTvaParFournisseur(collect([$bonCommande->fournisseur]))[(string) $bonCommande->fournisseur_id] ?? 0;
+
+        return view('bon_commandes.show', compact('bonCommande', 'tauxTva'));
     }
 
     public function edit(BonCommande $bonCommande)
@@ -228,7 +434,13 @@ class BonCommandeController extends Controller
                 ->with('error', 'Impossible de modifier un bon de commande qui n\'est pas en attente');
         }
 
+        $this->completerLiensBonCommande($bonCommande);
+        $bonCommande->load(['demandeCotation.demandeAchat.demandeApprovisionnement', 'fournisseur']);
+
         $fournisseurs = ClientFournisseur::where('type', 'Fournisseur')->where('statut', 'Actif')->get();
+        if ($bonCommande->fournisseur && ! $fournisseurs->contains('id', $bonCommande->fournisseur_id)) {
+            $fournisseurs->push($bonCommande->fournisseur);
+        }
         $demandesAppro = DemandeApprovisionnement::where('statut', 'approuvée')
             ->where(function ($q) use ($bonCommande) {
                 $q->whereDoesntHave('demandeAchats');
@@ -237,7 +449,7 @@ class BonCommandeController extends Controller
                 }
             })
             ->get();
-        $demandesAchat = DemandeAchat::where('statut', 'approuvée')
+        $demandesAchat = DemandeAchat::whereIn('statut', ['approuvée', 'traitée'])
             ->whereDoesntHave('bonCommandes', function ($q2) use ($bonCommande) {
                 $q2->where('statut', '!=', 'annulée')
                     ->where('bon_commandes.id', '!=', $bonCommande->id);
@@ -257,8 +469,16 @@ class BonCommandeController extends Controller
         $articles = Article::with('uniteMesure')->get();
         
         $bonCommande->load(['lignes.article']);
+        $tauxTvaParFournisseur = $this->tauxTvaParFournisseur($fournisseurs);
+        $prefill = [];
+        $cotationLiee = $bonCommande->demandeCotation;
+        if ($cotationLiee && in_array($cotationLiee->statut, ['validée', 'terminée'], true)) {
+            $prefill = $this->prefillDepuisCotation($cotationLiee);
+            $demandesAchat = $this->assurerModeleDansListe($demandesAchat, $cotationLiee->demandeAchat);
+            $demandesAppro = $this->assurerModeleDansListe($demandesAppro, $cotationLiee->demandeAchat?->demandeApprovisionnement);
+        }
         
-        return view('bon_commandes.edit', compact('bonCommande', 'fournisseurs', 'demandesAppro', 'demandesAchat', 'demandesCotation', 'projets', 'modesPaiement', 'articles'));
+        return view('bon_commandes.edit', compact('bonCommande', 'fournisseurs', 'tauxTvaParFournisseur', 'demandesAppro', 'demandesAchat', 'demandesCotation', 'projets', 'modesPaiement', 'articles', 'prefill'));
     }
 
     public function update(Request $request, BonCommande $bonCommande)
@@ -274,17 +494,37 @@ class BonCommandeController extends Controller
             'date_livraison_prevue' => 'nullable|date|after_or_equal:date_commande',
             'conditions_paiement' => 'nullable|string',
             'notes' => 'nullable|string',
+            'objet_demande' => 'required|string|max:500',
             'mode_reglement' => 'nullable|string',
             'delai_reglement' => 'nullable|string',
-            'article_id' => 'required|array',
-            'article_id.*' => 'exists:articles,id',
+            'article_id' => 'nullable|array',
+            'article_id.*' => 'nullable|exists:articles,id',
+            'designation' => 'nullable|array',
+            'designation.*' => 'nullable|string|max:500',
             'quantite' => 'required|array',
             'quantite.*' => 'integer|min:1',
             'prix_unitaire' => 'required|array',
-            'prix_unitaire.*' => 'numeric|min:0'
+            'prix_unitaire.*' => 'numeric|min:0',
         ]);
 
-        if ($request->filled('demande_approvisionnement_id')) {
+        $porteeExistante = $bonCommande->portee_lignes ?: 'complet';
+        $lignesBc = $this->filtrerLignesSelonPortee($this->normaliserLignesBonCommande($request), $porteeExistante);
+        if ($lignesBc === []) {
+            return redirect()->back()
+                ->withInput()
+                ->with('error', 'Ajoutez au moins une ligne article ou prestation (désignation + quantité + prix).');
+        }
+
+        if ($request->filled('demande_cotation_id')
+            && $this->bonExistePourPortee((int) $request->demande_cotation_id, $porteeExistante, (int) $bonCommande->id)) {
+            return redirect()->back()
+                ->withInput()
+                ->with('error', 'Un bon de commande actif existe déjà pour cette portée sur la demande de cotation.');
+        }
+
+        if ($request->filled('demande_approvisionnement_id')
+            && ! $request->filled('demande_cotation_id')
+            && ! $request->filled('demande_achat_id')) {
             $dapId = (int) $request->demande_approvisionnement_id;
             if (DemandeAchat::where('demande_approvisionnement_id', $dapId)->exists()) {
                 $currentId = $bonCommande->demande_approvisionnement_id ? (int) $bonCommande->demande_approvisionnement_id : null;
@@ -296,7 +536,8 @@ class BonCommandeController extends Controller
             }
         }
 
-        if ($request->filled('demande_achat_id')) {
+        // Conflit DA : seulement si BC direct (sans cotation) — les BC via cotations distinctes sont autorisés.
+        if ($request->filled('demande_achat_id') && ! $request->filled('demande_cotation_id')) {
             $daId = (int) $request->demande_achat_id;
             $conflit = BonCommande::where('demande_achat_id', $daId)
                 ->where('statut', '!=', 'annulée')
@@ -309,29 +550,34 @@ class BonCommandeController extends Controller
             }
         }
 
-        // Calculer le montant total avec remises
         $montantTotal = 0;
-        for ($i = 0; $i < count($request->article_id); $i++) {
-            if ($request->article_id[$i] && $request->quantite[$i] > 0 && $request->prix_unitaire[$i] > 0) {
-                $montantBrut = $request->quantite[$i] * $request->prix_unitaire[$i];
-                $remise = $request->remise[$i] ?? 0;
-                $montantRemise = $montantBrut * ($remise / 100);
-                $montantTotal += $montantBrut - $montantRemise;
-            }
+        foreach ($lignesBc as $ligne) {
+            $montantBrut = $ligne['quantite'] * $ligne['prix_unitaire'];
+            $montantRemise = $montantBrut * ($ligne['remise'] / 100);
+            $montantTotal += $montantBrut - $montantRemise;
         }
+
+        $liens = $this->liensHeritesDeLaCotation($request->input('demande_cotation_id'));
+        $demandeAchatId = $request->input('demande_achat_id') ?: $liens['demande_achat_id'];
+        $demandeApproId = $request->input('demande_approvisionnement_id') ?: $liens['demande_approvisionnement_id'];
+        [$projetId, $projetAutre] = $this->resoudreProjetBonCommande($request, $liens, $demandeAchatId);
+        $conditionsPaiement = $request->input('conditions_paiement')
+            ?: $this->composerConditionsPaiement($request->input('mode_reglement'), $request->input('delai_reglement'));
 
         // Mettre à jour le bon de commande
         $bonCommande->update([
             'date_commande' => $request->date_commande,
             'fournisseur_id' => $request->fournisseur_id,
-            'demande_approvisionnement_id' => $request->demande_approvisionnement_id,
-            'demande_achat_id' => $request->demande_achat_id,
-            'projet_id' => $request->projet_id,
-            'demande_cotation_id' => $request->demande_cotation_id,
+            'demande_approvisionnement_id' => $demandeApproId,
+            'demande_achat_id' => $demandeAchatId,
+            'projet_id' => $projetId,
+            'projet_autre' => $projetAutre,
+            'demande_cotation_id' => $request->demande_cotation_id ?: null,
             'montant_total' => $montantTotal,
             'date_livraison_prevue' => $request->date_livraison_prevue,
-            'conditions_paiement' => $request->conditions_paiement,
+            'conditions_paiement' => $conditionsPaiement,
             'notes' => $request->notes,
+            'objet_demande' => $request->objet_demande,
             'mode_reglement' => $request->mode_reglement,
             'delai_reglement' => $request->delai_reglement,
             'lieu_livraison' => $request->lieu_livraison
@@ -340,19 +586,17 @@ class BonCommandeController extends Controller
         // Supprimer les anciennes lignes
         $bonCommande->lignes()->delete();
 
-        // Ajouter les nouvelles lignes
-        for ($i = 0; $i < count($request->article_id); $i++) {
-            if ($request->article_id[$i] && $request->quantite[$i] > 0 && $request->prix_unitaire[$i] > 0) {
-                LigneBonCommande::create([
-                    'bon_commande_id' => $bonCommande->id,
-                    'article_id' => $request->article_id[$i],
-                    'quantite' => $request->quantite[$i],
-                    'prix_unitaire' => $request->prix_unitaire[$i],
-                    'remise' => $request->remise[$i] ?? 0,
-                    'quantite_livree' => 0,
-                    'commentaire' => $request->commentaire[$i] ?? null
-                ]);
-            }
+        foreach ($lignesBc as $ligne) {
+            LigneBonCommande::create([
+                'bon_commande_id' => $bonCommande->id,
+                'article_id' => $ligne['article_id'],
+                'designation' => $ligne['designation'],
+                'quantite' => $ligne['quantite'],
+                'prix_unitaire' => $ligne['prix_unitaire'],
+                'remise' => $ligne['remise'],
+                'quantite_livree' => 0,
+                'commentaire' => $ligne['commentaire'],
+            ]);
         }
 
         return redirect()->route('bon-commandes.show', $bonCommande)
@@ -378,25 +622,41 @@ class BonCommandeController extends Controller
 
     public function confirm(Request $request, BonCommande $bonCommande)
     {
-        // Vérifier les permissions basées sur le rôle
-        $rolesAutorises = ['chef_projet', 'conducteur_travaux', 'acheteur', 'admin', 'dg'];
-        if (!in_array(Auth::user()->role, $rolesAutorises)) {
+        if (! Auth::user()?->peutApprouverBonCommande()) {
             return redirect()->route('bon-commandes.show', $bonCommande)
-                ->with('error', 'Vous n\'avez pas les permissions nécessaires pour confirmer ce bon de commande.');
+                ->with('error', 'Vous n\'avez pas les permissions nécessaires pour approuver ce bon de commande.');
         }
 
         if ($bonCommande->statut !== 'en attente') {
             return redirect()->route('bon-commandes.show', $bonCommande)
-                ->with('error', 'Ce bon de commande ne peut pas être confirmé');
+                ->with('error', 'Ce bon de commande ne peut pas être approuvé');
         }
 
-        // Mettre à jour le statut du bon de commande
         $bonCommande->update([
-            'statut' => 'confirmée'
+            'statut' => 'confirmée',
+            'approuvee_raf_at' => now(),
+            'approuvee_raf_par' => Auth::id(),
         ]);
 
         return redirect()->route('bon-commandes.show', $bonCommande)
-            ->with('success', 'Bon de commande confirmé avec succès');
+            ->with('success', 'Bon de commande approuvé par le RAF. Il reste en cours jusqu\'à la validation du DG.');
+    }
+
+    public function validerDg(BonCommande $bonCommande)
+    {
+        if (! Auth::user()?->peutValiderBonCommandeDg()) {
+            return back()->with('error', 'Vous n\'avez pas les permissions nécessaires pour valider cette confirmation.');
+        }
+        if ($bonCommande->statut !== 'confirmée' || $bonCommande->validee_dg_at !== null) {
+            return back()->with('error', 'Seul un bon confirmé et pas encore validé peut passer à Terminé.');
+        }
+
+        $bonCommande->update([
+            'validee_dg_at' => now(),
+            'validee_dg_par' => Auth::id(),
+        ]);
+
+        return back()->with('success', 'Bon de commande validé. Il passe au statut Terminé.');
     }
 
     public function cancel(Request $request, BonCommande $bonCommande)
@@ -441,17 +701,18 @@ class BonCommandeController extends Controller
             'quantite_livree.*' => 'integer|min:0'
         ]);
 
-        // Mettre à jour les quantités livrées
+        // Mettre à jour les quantités livrées (stock uniquement pour les lignes article)
         foreach ($bonCommande->lignes as $index => $ligne) {
+            $qteLivree = (int) ($request->quantite_livree[$index] ?? 0);
             $ligne->update([
-                'quantite_livree' => $request->quantite_livree[$index]
+                'quantite_livree' => $qteLivree,
             ]);
 
-            // Mettre à jour le stock
-            $article = $ligne->article;
-            $article->update([
-                'quantite_stock' => $article->quantite_stock + $request->quantite_livree[$index]
-            ]);
+            if ($ligne->article_id && $ligne->article && $qteLivree > 0) {
+                $ligne->article->update([
+                    'quantite_stock' => (float) $ligne->article->quantite_stock + $qteLivree,
+                ]);
+            }
         }
 
         // Mettre à jour le statut du bon de commande
@@ -464,9 +725,309 @@ class BonCommandeController extends Controller
     }
 
     /**
+     * Valeurs du formulaire BC quand il est ouvert depuis une cotation validée ou terminée.
+     * Mode et délai viennent de la fiche du fournisseur retenu.
+     * La demande d'achat est celle qui a créé la cotation, l'approvisionnement celle qui a ouvert le process.
+     */
+    /**
+     * @return list<array{article_id:?int,designation:?string,quantite:int,prix_unitaire:float,remise:float,commentaire:?string}>
+     */
+    protected function normaliserLignesBonCommande(Request $request): array
+    {
+        $articleIds = (array) $request->input('article_id', []);
+        $designations = (array) $request->input('designation', []);
+        $quantites = (array) $request->input('quantite', []);
+        $prix = (array) $request->input('prix_unitaire', []);
+        $remises = (array) $request->input('remise', []);
+        $commentaires = (array) $request->input('commentaire', []);
+        $out = [];
+        $max = max(count($articleIds), count($designations), count($quantites), count($prix));
+
+        for ($i = 0; $i < $max; $i++) {
+            $qte = (int) ($quantites[$i] ?? 0);
+            $pu = (float) ($prix[$i] ?? 0);
+            if ($qte <= 0 || $pu < 0) {
+                continue;
+            }
+            $articleId = $articleIds[$i] ?? null;
+            $articleId = ($articleId === '' || $articleId === null) ? null : (int) $articleId;
+            $designation = trim((string) ($designations[$i] ?? ''));
+            if ($articleId === null && $designation === '') {
+                continue;
+            }
+
+            $out[] = [
+                'article_id' => $articleId,
+                'designation' => $articleId ? null : $designation,
+                'quantite' => $qte,
+                'prix_unitaire' => $pu,
+                'remise' => (float) ($remises[$i] ?? 0),
+                'commentaire' => $commentaires[$i] ?? null,
+            ];
+        }
+
+        return $out;
+    }
+
+    protected function prefillDepuisCotation(DemandeCotation $cotation, ?string $portee = null): array
+    {
+        $cotation->loadMissing([
+            'demandeAchat.demandeApprovisionnement.projet',
+            'demandeAchat.projet',
+            'fournisseurs.fournisseur',
+            'lignes',
+        ]);
+
+        $liens = $this->liensHeritesDeLaCotation($cotation->id);
+        $ligne = $this->resolveFournisseurPourBonCommande($cotation, $portee);
+        $fournisseur = $ligne?->fournisseur;
+        $projet = $cotation->demandeAchat?->projet
+            ?? $cotation->demandeAchat?->demandeApprovisionnement?->projet;
+        $projetAutre = $cotation->demandeAchat?->projet_autre;
+
+        return [
+            'demande_achat_id' => $liens['demande_achat_id'],
+            'demande_approvisionnement_id' => $liens['demande_approvisionnement_id'],
+            'projet_id' => $liens['projet_id'] ?: ($projetAutre ? 'autre' : null),
+            'projet_autre' => $projetAutre,
+            'fournisseur_id' => $ligne?->fournisseur_id,
+            'mode_reglement' => $fournisseur?->mode_paiement,
+            'delai_reglement' => $this->normalizeDelaiPourSelect($fournisseur?->delai_paiement),
+            'lieu_livraison' => $projet ? $this->formatLieuLivraisonDepuisProjet($projet) : null,
+            'objet_demande' => \App\Support\ObjetDemande::depuisDc($cotation),
+        ];
+    }
+
+    /**
+     * Bon de commande ouvert depuis une demande de dépense fournisseur validée par le DG.
+     * Les lignes de dépense deviennent des prestations (hors stock).
+     */
+    protected function prefillDepuisDepense(DemandeDepense $demande): array
+    {
+        $demande->loadMissing(['lignes', 'projet']);
+        $fournisseur = ClientFournisseur::find($demande->beneficiaire_id);
+        $projet = $demande->projet;
+
+        $lignes = $demande->lignes->map(function ($ligne) {
+            $designation = trim((string) $ligne->description);
+            $quantite = (float) $ligne->quantite;
+
+            return [
+                'article_id' => null,
+                'designation' => $designation,
+                'quantite' => max(1, (int) round($quantite > 0 ? $quantite : 1)),
+                'prix_unitaire' => (float) $ligne->prix_unitaire_ht,
+                'remise' => 0,
+                'commentaire' => '',
+                'unite' => $ligne->unite ?: null,
+            ];
+        })->filter(fn (array $ligne) => $ligne['designation'] !== '')->values()->all();
+
+        return [
+            'demande_depense_id' => $demande->id,
+            'fournisseur_id' => $demande->beneficiaire_id,
+            'projet_id' => $demande->projet_id ?: ($demande->projet_autre ? 'autre' : null),
+            'projet_autre' => $demande->projet_autre,
+            'mode_reglement' => $demande->mode_paiement ?: $fournisseur?->mode_paiement,
+            'delai_reglement' => $this->normalizeDelaiPourSelect($fournisseur?->delai_paiement),
+            'lieu_livraison' => $projet ? $this->formatLieuLivraisonDepuisProjet($projet) : null,
+            'objet_demande' => $demande->objet ?: $demande->motif,
+            'lignes' => $lignes,
+        ];
+    }
+
+    /**
+     * Valeurs du formulaire BC ouvert depuis une DA (sans cotation obligatoire).
+     */
+    protected function prefillDepuisDa(DemandeAchat $da): array
+    {
+        $da->loadMissing(['projet', 'demandeApprovisionnement.projet']);
+        $projet = $da->projet ?? $da->demandeApprovisionnement?->projet;
+
+        return [
+            'demande_achat_id' => $da->id,
+            'demande_approvisionnement_id' => $da->demande_approvisionnement_id,
+            'projet_id' => $da->projet_id ?: ($da->projet_autre ? 'autre' : ($projet?->id)),
+            'projet_autre' => $da->projet_autre,
+            'fournisseur_id' => null,
+            'mode_reglement' => null,
+            'delai_reglement' => null,
+            'lieu_livraison' => $projet ? $this->formatLieuLivraisonDepuisProjet($projet) : null,
+            'objet_demande' => \App\Support\ObjetDemande::depuisDa($da),
+        ];
+    }
+
+    /**
+     * @param  array{demande_achat_id:?int,demande_approvisionnement_id:?int,projet_id:?int}  $liens
+     * @return array{0:?int,1:?string}
+     */
+    protected function resoudreProjetBonCommande(Request $request, array $liens, $demandeAchatId): array
+    {
+        $projetInput = $request->input('projet_id');
+
+        if ($projetInput === 'autre' || $projetInput === 'hors_projet' || filled($request->input('projet_autre'))) {
+            return ImputationProjet::resoudre($request, false);
+        }
+
+        if ($projetInput !== null && $projetInput !== '') {
+            return ImputationProjet::resoudre($request, false);
+        }
+
+        if (! empty($liens['projet_id'])) {
+            return [(int) $liens['projet_id'], null];
+        }
+
+        if ($demandeAchatId) {
+            $da = DemandeAchat::find($demandeAchatId);
+            if ($da) {
+                if ($da->projet_id) {
+                    return [(int) $da->projet_id, null];
+                }
+                if (filled($da->projet_autre)) {
+                    return [null, $da->projet_autre];
+                }
+            }
+        }
+
+        return [null, null];
+    }
+
+    protected function assurerModeleDansListe($liste, $modele)
+    {
+        if (! $modele) {
+            return $liste;
+        }
+        if ($liste->contains(fn ($item) => (int) $item->id === (int) $modele->id)) {
+            return $liste;
+        }
+
+        return $liste->push($modele)->values();
+    }
+
+    /**
+     * Demande d'achat, demande d'approvisionnement et projet portés par la cotation.
+     */
+    protected function liensHeritesDeLaCotation($demandeCotationId): array
+    {
+        $vide = [
+            'demande_achat_id' => null,
+            'demande_approvisionnement_id' => null,
+            'projet_id' => null,
+        ];
+
+        if (! $demandeCotationId) {
+            return $vide;
+        }
+
+        $cotation = DemandeCotation::with('demandeAchat.demandeApprovisionnement')->find($demandeCotationId);
+        if (! $cotation || ! $cotation->demandeAchat) {
+            return $vide;
+        }
+
+        $da = $cotation->demandeAchat;
+
+        return [
+            'demande_achat_id' => $da->id,
+            'demande_approvisionnement_id' => $da->demande_approvisionnement_id,
+            'projet_id' => $da->projet_id ?: $da->demandeApprovisionnement?->projet_id,
+        ];
+    }
+
+    protected function composerConditionsPaiement($mode, $delai): ?string
+    {
+        $delaiLabel = null;
+        if ($delai !== null && $delai !== '') {
+            $delaiLabel = (string) $delai === '0' ? 'Comptant' : $delai.' jours';
+        }
+
+        $texte = collect([$mode, $delaiLabel])->filter(fn ($v) => filled($v))->implode(' — ');
+
+        return $texte !== '' ? $texte : null;
+    }
+
+    /**
+     * Rattache la DA et la DAP de la cotation quand le formulaire ne les a pas envoyées
+     * (listes verrouillées, donc absentes du POST).
+     */
+    protected function completerLiensBonCommande(BonCommande $bonCommande): void
+    {
+        $maj = [];
+
+        if (! $bonCommande->demande_cotation_id && $bonCommande->fournisseur_id) {
+            $candidats = DemandeCotation::query()
+                ->whereIn('statut', ['validée', 'terminée'])
+                ->whereHas('fournisseurs', function ($q) use ($bonCommande) {
+                    $q->where('fournisseur_id', $bonCommande->fournisseur_id)->where('retenu', true);
+                })
+                ->whereDoesntHave('bonCommandes', function ($q) use ($bonCommande) {
+                    $q->where('statut', '!=', 'annulée')->where('id', '!=', $bonCommande->id);
+                })
+                ->limit(2)
+                ->get();
+            if ($candidats->count() === 1) {
+                $bonCommande->demande_cotation_id = $candidats->first()->id;
+                $maj['demande_cotation_id'] = $candidats->first()->id;
+            }
+        }
+
+        if ($bonCommande->demande_cotation_id && (! $bonCommande->demande_achat_id || ! $bonCommande->demande_approvisionnement_id || ! $bonCommande->projet_id)) {
+            $liens = $this->liensHeritesDeLaCotation($bonCommande->demande_cotation_id);
+            if (! $bonCommande->demande_achat_id && $liens['demande_achat_id']) {
+                $maj['demande_achat_id'] = $liens['demande_achat_id'];
+            }
+            if (! $bonCommande->demande_approvisionnement_id && $liens['demande_approvisionnement_id']) {
+                $maj['demande_approvisionnement_id'] = $liens['demande_approvisionnement_id'];
+            }
+            if (! $bonCommande->projet_id && $liens['projet_id']) {
+                $maj['projet_id'] = $liens['projet_id'];
+            }
+        }
+
+        if (! filled($bonCommande->conditions_paiement)) {
+            $conditions = $this->composerConditionsPaiement($bonCommande->mode_reglement, $bonCommande->delai_reglement);
+            if ($conditions) {
+                $maj['conditions_paiement'] = $conditions;
+            }
+        }
+
+        if ($maj !== []) {
+            $bonCommande->update($maj);
+            $bonCommande->refresh();
+        }
+    }
+
+    /**
+     * Reprend le mode et le délai de la fiche fournisseur quand le bon ne les porte pas.
+     */
+    protected function completerReglementDepuisFournisseur(BonCommande $bonCommande): void
+    {
+        $bonCommande->loadMissing('fournisseur');
+        $fournisseur = $bonCommande->fournisseur;
+        if (! $fournisseur) {
+            return;
+        }
+
+        $maj = [];
+        if (! filled($bonCommande->mode_reglement) && filled($fournisseur->mode_paiement)) {
+            $maj['mode_reglement'] = $fournisseur->mode_paiement;
+        }
+        if (($bonCommande->delai_reglement === null || $bonCommande->delai_reglement === '') && filled($fournisseur->delai_paiement)) {
+            $delai = $this->normalizeDelaiPourSelect($fournisseur->delai_paiement);
+            if ($delai !== null) {
+                $maj['delai_reglement'] = $delai;
+            }
+        }
+
+        if ($maj !== []) {
+            $bonCommande->update($maj);
+            $bonCommande->refresh();
+        }
+    }
+
+    /**
      * Récupérer la demande d'achat liée à une demande de cotation
      */
-    public function getDemandeAchatFromCotation($demandeCotationId)
+    public function getDemandeAchatFromCotation(Request $request, $demandeCotationId)
     {
         $demandeCotation = DemandeCotation::with([
             'demandeAchat.demandeApprovisionnement.projet',
@@ -485,6 +1046,7 @@ class BonCommandeController extends Controller
 
         $response['success'] = true;
         $response['demande_cotation_reference'] = $demandeCotation->reference;
+        $response['objet_demande'] = \App\Support\ObjetDemande::depuisDc($demandeCotation);
 
         if ($demandeCotation->demandeAchat) {
             $da = $demandeCotation->demandeAchat;
@@ -501,12 +1063,24 @@ class BonCommandeController extends Controller
                 $response['projet_id'] = $projet->id;
                 $response['projet_nom'] = $projet->nom_projet;
                 $response['lieu_livraison'] = $this->formatLieuLivraisonDepuisProjet($projet);
+            } elseif (filled($da->projet_autre)) {
+                $response['projet_id'] = null;
+                $response['projet_autre'] = $da->projet_autre;
+                $response['projet_nom'] = ImputationProjet::libelleAffiche(null, $da->projet_autre);
             }
         } else {
             $response['message'] = 'Aucune demande d\'achat liée à cette cotation';
         }
 
-        $fournisseurRetenu = $this->resolveFournisseurPourBonCommande($demandeCotation);
+        $portee = (string) $request->query('portee', '');
+        if ($demandeCotation->estMixte() && ! in_array($portee, ['articles', 'prestations'], true)) {
+            $portee = '';
+        }
+        if (! $demandeCotation->estMixte()) {
+            $portee = 'complet';
+        }
+
+        $fournisseurRetenu = $this->resolveFournisseurPourBonCommande($demandeCotation, $portee !== '' ? $portee : null);
 
         if ($fournisseurRetenu && $fournisseurRetenu->fournisseur) {
             $frs = $fournisseurRetenu->fournisseur;
@@ -521,18 +1095,33 @@ class BonCommandeController extends Controller
             ];
         }
 
-        $response['lignes_articles'] = $demandeCotation->lignes->map(function ($ligne) {
-            $article = $ligne->article;
-            $pu = ($article && $article->prix_unitaire !== null) ? (float) $article->prix_unitaire : 0.0;
+        $response['portee_lignes'] = $portee !== '' ? $portee : 'complet';
+        $response['lignes_articles'] = $demandeCotation->lignes
+            ->filter(function ($ligne) use ($portee) {
+                $estArticle = $ligne->article_id !== null;
+                if ($portee === 'articles') {
+                    return $estArticle;
+                }
+                if ($portee === 'prestations') {
+                    return ! $estArticle && trim((string) $ligne->designation) !== '';
+                }
 
-            return [
-                'article_id' => $ligne->article_id,
-                'quantite' => (float) $ligne->quantite,
-                'prix_unitaire' => $pu,
-                'remise' => 0,
-                'commentaire' => trim((string) ($ligne->specifications ?: ($ligne->designation ?? ''))),
-            ];
-        })->values()->all();
+                return true;
+            })
+            ->map(function ($ligne) {
+                $article = $ligne->article;
+                $pu = ($article && $article->prix_unitaire !== null) ? (float) $article->prix_unitaire : 0.0;
+
+                return [
+                    'article_id' => $ligne->article_id,
+                    'designation' => $ligne->designation ?? ($article?->nom ?? ''),
+                    'quantite' => (float) $ligne->quantite,
+                    'prix_unitaire' => $pu,
+                    'remise' => 0,
+                    'commentaire' => trim((string) ($ligne->specifications ?: '')),
+                    'unite' => $ligne->unite_mesure ?: ($article?->uniteMesure?->ref ?? null),
+                ];
+            })->values()->all();
 
         return response()->json($response);
     }
@@ -562,6 +1151,35 @@ class BonCommandeController extends Controller
     }
 
     /**
+     * Taux de TVA du régime d'imposition du fournisseur (18 pour RNI et RSI, 0 sinon).
+     *
+     * @param  \Illuminate\Support\Collection<int, ClientFournisseur|null>  $fournisseurs
+     * @return array<string, float>
+     */
+    protected function tauxTvaParFournisseur($fournisseurs): array
+    {
+        $regimes = RegimeImposition::query()->get();
+        $parNom = $regimes->keyBy(fn (RegimeImposition $r) => mb_strtolower(trim((string) $r->nom)));
+        $parRef = $regimes->keyBy(fn (RegimeImposition $r) => mb_strtolower(trim((string) $r->ref)));
+
+        $map = [];
+        foreach ($fournisseurs as $fournisseur) {
+            if (! $fournisseur) {
+                continue;
+            }
+            $cle = mb_strtolower(trim((string) $fournisseur->regime_imposition));
+            $regime = $cle !== '' ? ($parNom->get($cle) ?: $parRef->get($cle)) : null;
+            $taux = 0.0;
+            if ($regime) {
+                $taux = (float) preg_replace('/[^0-9.]/', '', (string) $regime->tva);
+            }
+            $map[(string) $fournisseur->id] = $taux;
+        }
+
+        return $map;
+    }
+
+    /**
      * Aligne la valeur fiche fournisseur sur les options du select (0, 15, 30…).
      */
     protected function normalizeDelaiPourSelect(mixed $value): ?string
@@ -586,8 +1204,12 @@ class BonCommandeController extends Controller
     /**
      * Fournisseur marqué « retenu », sinon meilleure offre parmi les fournisseurs ayant répondu (cas « terminer » sans clic explicite).
      */
-    protected function resolveFournisseurPourBonCommande(DemandeCotation $demandeCotation): ?FournisseurDemandeCotation
+    protected function resolveFournisseurPourBonCommande(DemandeCotation $demandeCotation, ?string $portee = null): ?FournisseurDemandeCotation
     {
+        if ($portee === 'articles' || $portee === 'prestations') {
+            return $demandeCotation->fournisseurRetenuPour($portee);
+        }
+
         $lignes = $demandeCotation->fournisseurs;
 
         $explicit = $lignes->first(fn (FournisseurDemandeCotation $f) => (bool) $f->retenu);
@@ -607,6 +1229,45 @@ class BonCommandeController extends Controller
         })->first();
     }
 
+    protected function porteeDemandee(Request $request): string
+    {
+        $portee = (string) $request->input('portee_lignes', 'complet');
+
+        return in_array($portee, ['articles', 'prestations', 'complet'], true) ? $portee : 'complet';
+    }
+
+    /**
+     * @param  list<array{article_id:?int,designation:?string,quantite:int,prix_unitaire:float,remise:float,commentaire:?string}>  $lignes
+     * @return list<array{article_id:?int,designation:?string,quantite:int,prix_unitaire:float,remise:float,commentaire:?string}>
+     */
+    protected function filtrerLignesSelonPortee(array $lignes, string $portee): array
+    {
+        if ($portee === 'articles') {
+            return array_values(array_filter($lignes, fn (array $ligne) => $ligne['article_id'] !== null));
+        }
+        if ($portee === 'prestations') {
+            return array_values(array_filter($lignes, fn (array $ligne) => $ligne['article_id'] === null));
+        }
+
+        return $lignes;
+    }
+
+    protected function bonExistePourPortee(int $demandeCotationId, string $portee, ?int $saufId = null): bool
+    {
+        return BonCommande::query()
+            ->where('demande_cotation_id', $demandeCotationId)
+            ->where('statut', '!=', 'annulée')
+            ->when($saufId, fn ($q) => $q->where('id', '!=', $saufId))
+            ->where(function ($q) use ($portee) {
+                if ($portee === 'complet') {
+                    $q->whereNull('portee_lignes')->orWhere('portee_lignes', '')->orWhere('portee_lignes', 'complet');
+                } else {
+                    $q->where('portee_lignes', $portee);
+                }
+            })
+            ->exists();
+    }
+
     /**
      * Exporter un bon de commande en PDF
      */
@@ -615,6 +1276,8 @@ class BonCommandeController extends Controller
         $bonCommande = BonCommande::with([
             'fournisseur',
             'user',
+            'approuveParRaf',
+            'valideParDg',
             'lignes.article.uniteMesure',
             'demandeApprovisionnement.projet',
             'demandeAchat.projet',
@@ -658,11 +1321,11 @@ class BonCommandeController extends Controller
 
             $lignes[] = [
                 'numero_ligne' => str_pad((string) $index++, 3, '0', STR_PAD_LEFT),
-                'ref_article' => $ligne->article?->reference ?? '—',
-                'designation' => $ligne->article?->nom ?? ('Article #' . $ligne->article_id),
+                'ref_article' => $ligne->article?->reference ?? ($ligne->isPrestation() ? 'Prest.' : '—'),
+                'designation' => $ligne->libelle_ligne,
                 'unite' => $ligne->article?->uniteMesure?->ref
                     ?? $ligne->article?->uniteMesure?->nom
-                    ?? '—',
+                    ?? ($ligne->isPrestation() ? 'Forfait' : '—'),
                 'quantite' => (float) $ligne->quantite,
                 'prix_unitaire' => (float) $ligne->prix_unitaire,
                 'remise' => (float) ($ligne->remise ?? 0),
@@ -679,12 +1342,8 @@ class BonCommandeController extends Controller
             $totalHtBrut = $totalHtNet;
         }
 
+        $tauxTva = (float) ($this->tauxTvaParFournisseur(collect([$bonCommande->fournisseur])->filter())[(string) $bonCommande->fournisseur_id] ?? 0);
         $projet = $bonCommande->projet;
-        $tauxTva = ($projet && $projet->tva_achat) ? 18 : 0;
-        if ($tauxTva === 0 && $projet?->contrats?->isNotEmpty()) {
-            $contrat = $projet->contrats->first();
-            $tauxTva = ($contrat->tva_18 ?? false) ? 18 : 0;
-        }
 
         $tva = $totalHtNet * $tauxTva / 100;
         $totalTtc = $totalHtNet + $tva;
@@ -735,7 +1394,11 @@ class BonCommandeController extends Controller
         return [
             'numero_po' => $numeroPo,
             'date_document' => $bonCommande->date_commande?->format('d/m/Y') ?? now()->format('d/m/Y'),
-            'nom_projet' => $projet?->nom_projet ?? '—',
+            'nom_projet' => ImputationProjet::libelleAffiche(
+                $bonCommande->projet_id,
+                $bonCommande->projet_autre,
+                $projet?->nom_projet
+            ),
             'doc_externe' => $docExterne,
             'conditions_paiement' => $conditionsPaiement,
             'devise' => $devise,
@@ -760,14 +1423,25 @@ class BonCommandeController extends Controller
             'taux_tva' => $tauxTva,
             'tva' => $tva,
             'total_ttc' => $totalTtc,
-            'montant_lettres' => trim($this->montantEnLettres($totalHtNet)
-                . ($deviseLibelle !== '' ? ' ' . $deviseLibelle : '')),
-            'date_visa' => $bonCommande->date_commande?->format('d/m/Y') ?? now()->format('d/m/Y'),
-            'visa_financier' => $bonCommande->user?->nom_complet ?? '',
-            'visa_dg' => $projet?->chefProjet
-                ? trim(($projet->chefProjet->prenom ?? '') . ' ' . ($projet->chefProjet->nom ?? ''))
-                : '',
+            'montant_lettres' => trim($this->montantEnLettres($totalTtc)
+                . ($deviseLibelle !== '' ? ' ' . $deviseLibelle : '')
+                . ' TTC'),
+            'date_visa_raf' => $bonCommande->approuvee_raf_at?->format('d/m/Y') ?? '',
+            'date_visa_dg' => $bonCommande->validee_dg_at?->format('d/m/Y') ?? '',
+            'visa_financier' => $this->nomPrenomUtilisateur($bonCommande->approuveParRaf),
+            'visa_dg' => $this->nomPrenomUtilisateur($bonCommande->valideParDg),
         ];
+    }
+
+    private function nomPrenomUtilisateur(?\App\Models\User $user): string
+    {
+        if (! $user) {
+            return '';
+        }
+
+        $nom = trim(($user->prenom ?? '').' '.($user->nom ?? ''));
+
+        return $nom !== '' ? $nom : trim((string) ($user->name ?? ''));
     }
 
     private function montantEnLettres(float $montant): string

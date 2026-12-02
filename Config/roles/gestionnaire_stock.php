@@ -231,13 +231,13 @@ return [
                     'ventes.facture',
 
                 //------ reception de commande
-                    //'receptions.export.pdf',
-                    //'receptions.bon-livraison.pdf',
-                    //'receptions.history',
-                    //'receptions.create',
-                    //'receptions.non-conformite.create',
-                    //'receptions.store',
-                    //'receptions.non-conformite.store',
+                    'receptions.export.pdf',
+                    'receptions.bon-livraison.pdf',
+                    'receptions.history',
+                    'receptions.create',
+                    'receptions.non-conformite.create',
+                    'receptions.store',
+                    'receptions.non-conformite.store',
                     'receptions.show',
                     
                 //TRESORERIE -------
@@ -284,6 +284,7 @@ return [
                 //TRESORERIE -------
                 //-- DQE
                     'debourse-sec.generate',
+                    'debourse-sec.create',
                     'debourse-sec.index',
                     'frais-chantier.generate',
                     'frais-chantier.index',
@@ -304,6 +305,7 @@ return [
                     'dqe.approuver',
                     'dqe.generate',
                     'debourse-chantier.generate',
+                    'debourse-chantier.create',
                     'dqe.lines.add',
                     'dqe.lines.addMultiple',
                     'dqe.lines.update',
@@ -440,6 +442,7 @@ return [
                     'contrats.frais-chantier.parent.show',
                     'contrats.frais-chantier.lignes.store',
                     'contrats.debourse-chantier.index',
+                    'contrats.debourse-chantier.store',
                     'contrats.debourse-chantier.show',
                     'contrats.debourse-chantier.parent.show',
                     'contrats.debourse-chantier.lignes.store',

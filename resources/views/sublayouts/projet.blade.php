@@ -10,7 +10,7 @@
     </div>
      
     <div class="dashboard-grid">
-        @if(auth()->user()->hasPermission('projets.show'))
+        @if(auth()->user()->peutVoirUi('card.projets.liste'))
         <a href="{{ route('projets.index') }}" class="dashboard-card primary">
             <div class="card-icon">
                 <i class="fas fa-list"></i>
@@ -21,7 +21,7 @@
             </div>
         </a>
         @endif
-        @if(auth()->user()->hasPermission('projets.create'))
+        @if(auth()->user()->peutVoirUi('card.projets.create'))
         <a href="{{ route('projets.create') }}" class="dashboard-card success">
             <div class="card-icon">
                 <i class="fas fa-plus-square"></i>
@@ -33,7 +33,7 @@
         </a>
         @endif
 
-        @if(auth()->user()->hasPermission('contrats.show'))
+        @if(auth()->user()->peutVoirUi('card.projets.contrats'))
         <a href="{{ route('contrats.all') }}" class="dashboard-card contracts">
             <div class="card-icon">
                 <i class="fas fa-file-contract"></i>
@@ -45,7 +45,7 @@
         </a>
         @endif
         
-        @if(auth()->user()->hasPermission('contrats.create'))
+        @if(auth()->user()->peutVoirUi('card.projets.contrats_create'))
         <button type="button" class="dashboard-card warning" data-bs-toggle="modal" data-bs-target="#selectProjectModal" style="border: none; cursor: pointer;">
             <div class="card-icon">
                 <i class="fas fa-plus-circle"></i>

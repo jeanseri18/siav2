@@ -296,24 +296,111 @@ $(document).ready(function() {
     
     // Soumettre le formulaire
     
+    function fillArtisanFields($option) {
+        if (!$option || !$option.length || !$option.val()) {
+            $('#artisan_nom').val('');
+            $('#artisan_prenom').val('');
+            $('#corps_metier_id').val('').trigger('change');
+            return;
+        }
+
+        $('#artisan_nom').val($option.attr('data-nom') || '');
+        $('#artisan_prenom').val($option.attr('data-prenoms') || '');
+
+        var corpsId = $option.attr('data-corps-metier-id') || '';
+        var corpsNom = ($option.attr('data-corps-metier-nom') || '').toString().trim().toLowerCase();
+        var $corps = $('#corps_metier_id');
+
+        if (corpsId && $corps.find('option[value="' + corpsId + '"]').length) {
+            $corps.val(String(corpsId));
+        } else if (corpsNom) {
+            var matched = null;
+            $corps.find('option').each(function () {
+                var txt = ($(this).text() || '').trim().toLowerCase();
+                if (!matched && txt && (txt === corpsNom || txt.indexOf(corpsNom) !== -1 || corpsNom.indexOf(txt) !== -1)) {
+                    matched = $(this).val();
+                }
+            });
+            $corps.val(matched || '');
+        } else {
+            $corps.val('');
+        }
+        $corps.trigger('change');
+    }
+
+    $('#id_artisan').select2({
+        width: '100%',
+        placeholder: '-- Sélectionnez un artisan --',
+        allowClear: true,
+        language: {
+            noResults: function () { return 'Aucun artisan trouvé'; },
+            searching: function () { return 'Recherche…'; }
+        }
+    });
+
+    function prestataireEstAssigne() {
+        var type = $('input[name="prestataire_type"]:checked').val();
+        if (type === 'fournisseur') {
+            return !!$('#fournisseur_id').val();
+        }
+        return !!$('#id_artisan').val();
+    }
+
+    function syncDatesPrestataire() {
+        var assigne = prestataireEstAssigne();
+        var $debut = $('#date_debut');
+        var $fin = $('#date_fin');
+        $debut.prop('disabled', !assigne).prop('required', assigne);
+        $fin.prop('disabled', !assigne).prop('required', assigne);
+        if (!assigne) {
+            $debut.val('');
+            $fin.val('');
+        }
+        $('#dates_prestataire_hint').text(
+            assigne
+                ? 'Obligatoires car un artisan ou prestataire est sélectionné.'
+                : 'Grisées tant qu’aucun artisan / prestataire n’est affecté.'
+        );
+    }
+
+    $('#id_artisan').on('change select2:select select2:clear', function () {
+        fillArtisanFields($(this).find('option:selected'));
+        syncDatesPrestataire();
+    });
+
+    $('#fournisseur_id').on('change', function () {
+        syncDatesPrestataire();
+    });
+
+    // Préremplir nom/prénom/corps pour l'artisan déjà sélectionné
+    fillArtisanFields($('#id_artisan').find('option:selected'));
+
     // Gérer le changement de type de prestataire
     $('input[name="prestataire_type"]').change(function() {
         var selectedType = $(this).val();
         
         if (selectedType === 'artisan') {
             $('#artisan_selection').show();
+            $('#artisan_identity_row').show();
             $('#fournisseur_selection').hide();
             $('#id_artisan').prop('disabled', false);
             $('#fournisseur_id').prop('disabled', true);
             $('#fournisseur_id').val('');
         } else if (selectedType === 'fournisseur') {
             $('#artisan_selection').hide();
+            $('#artisan_identity_row').hide();
             $('#fournisseur_selection').show();
-            $('#id_artisan').prop('disabled', true);
+            $('#id_artisan').prop('disabled', true).val(null).trigger('change');
             $('#fournisseur_id').prop('disabled', false);
-            $('#id_artisan').val('');
+            fillArtisanFields(null);
         }
+        syncDatesPrestataire();
     });
+
+    if ($('input[name="prestataire_type"]:checked').val() === 'fournisseur') {
+        $('#artisan_identity_row').hide();
+    }
+    syncDatesPrestataire();
 });
 </script>
 @endpush
@@ -381,12 +468,28 @@ $(document).ready(function() {
                             <select name="id_artisan" id="id_artisan" class="app-form-select" {{ $prestation->fournisseur_id ? 'disabled' : '' }}>
                                 <option value="">-- Sélectionnez un artisan --</option>
                                 @foreach($artisans as $artisan)
-                                    <option value="{{ $artisan->id }}" {{ $prestation->id_artisan == $artisan->id ? 'selected' : '' }}>{{ $artisan->nom }}</option>
+                                    @php
+                                        $corpsId = $artisan->corpMetier->id ?? $artisan->id_corpmetier;
+                                        $corpsLabel = $artisan->corpMetier->nom ?? ($artisan->fonction ?: 'Sans corps de métier');
+                                        $label = trim(implode(' ', array_filter([
+                                            $artisan->civilite,
+                                            $artisan->nom,
+                                            $artisan->prenoms,
+                                        ]))).' — '.$corpsLabel;
+                                    @endphp
+                                    <option
+                                        value="{{ $artisan->id }}"
+                                        data-nom="{{ $artisan->nom }}"
+                                        data-prenoms="{{ $artisan->prenoms }}"
+                                        data-corps-metier-id="{{ $corpsId }}"
+                                        data-corps-metier-nom="{{ $corpsLabel }}"
+                                        {{ $prestation->id_artisan == $artisan->id ? 'selected' : '' }}
+                                    >{{ $label }}</option>
                                 @endforeach
                             </select>
-                            <div class="app-form-text">Artisan assigné à cette prestation</div>
+                            <div class="app-form-text">Recherchez par civilité, nom, prénom ou corps de métier</div>
                         </div>
-                        
+
                         <div class="app-form-group" id="fournisseur_selection" style="{{ $prestation->id_artisan ? 'display: none;' : '' }}">
                             <label for="fournisseur_id" class="app-form-label">
                                 <i class="fas fa-building me-2"></i>Fournisseur
@@ -400,12 +503,30 @@ $(document).ready(function() {
                             <div class="app-form-text">Fournisseur assigné à cette prestation</div>
                         </div>
                     </div>
-                    
+                    <div class="app-form-col"></div>
+                </div>
+
+                <div class="app-form-row" id="artisan_identity_row" style="{{ $prestation->fournisseur_id ? 'display: none;' : '' }}">
                     <div class="app-form-col">
-                        <!-- Colonne vide pour maintenir l'alignement -->
+                        <div class="app-form-group">
+                            <label for="artisan_nom" class="app-form-label">
+                                <i class="fas fa-id-card me-2"></i>Nom
+                            </label>
+                            <input type="text" id="artisan_nom" class="app-form-control" readonly placeholder="Renseigné automatiquement" value="{{ $prestation->artisan->nom ?? '' }}">
+                            <div class="app-form-text">Artisan assigné à cette prestation</div>
+                        </div>
+                    </div>
+                    <div class="app-form-col">
+                        <div class="app-form-group">
+                            <label for="artisan_prenom" class="app-form-label">
+                                <i class="fas fa-user me-2"></i>Prénom
+                            </label>
+                            <input type="text" id="artisan_prenom" class="app-form-control" readonly placeholder="Renseigné automatiquement" value="{{ $prestation->artisan->prenoms ?? '' }}">
+                            <div class="app-form-text">Prénom de l'artisan sélectionné</div>
+                        </div>
                     </div>
                 </div>
-                
+
                 <div class="app-form-row">
                     <div class="app-form-col">
                         <div class="app-form-group">
@@ -420,13 +541,10 @@ $(document).ready(function() {
                                     </option>
                                 @endforeach
                             </select>
-                            <div class="app-form-text">Corps de métier associé à cette prestation</div>
+                            <div class="app-form-text">Renseigné automatiquement selon l'artisan</div>
                         </div>
                     </div>
-                    
-                    <div class="app-form-col">
-                        <!-- Colonne vide pour maintenir l'alignement -->
-                    </div>
+                    <div class="app-form-col"></div>
                 </div>
                 
                 <div class="app-form-row">
@@ -454,11 +572,11 @@ $(document).ready(function() {
                 <div class="app-form-row">
                     <div class="app-form-col">
                         <div class="app-form-group">
-                            <label for="montant" class="app-form-label">
+                            <label for="montant" class="app-form-label" style="color: #999;">
                                 <i class="fas fa-money-bill-wave me-2"></i>Montant
                             </label>
-                            <input type="number" step="0.01" name="montant" id="montant" class="app-form-control" value="{{ $prestation->montant }}">
-                            <div class="app-form-text">Montant de la prestation</div>
+                            <input type="text" id="montant" class="app-form-control" value="{{ number_format((float) ($prestation->montant ?? 0), 2, ',', ' ') }}" readonly style="background-color: #f5f5f5; color: #999; cursor: not-allowed;">
+                            <div class="app-form-text" style="color: #999;">Calculé automatiquement à l'enregistrement des lignes de prestation</div>
                         </div>
                     </div>
                     
@@ -472,15 +590,60 @@ $(document).ready(function() {
                         </div>
                     </div>
                 </div>
+
+                <div class="app-form-row">
+                    <div class="app-form-col">
+                        <div class="app-form-group">
+                            <label for="date_debut" class="app-form-label">
+                                <i class="fas fa-calendar-plus me-2"></i>Date de début
+                            </label>
+                            <input type="date" name="date_debut" id="date_debut" class="app-form-control"
+                                   value="{{ old('date_debut', optional($prestation->date_debut)->format('Y-m-d')) }}">
+                            <div class="app-form-text" id="dates_prestataire_hint">Obligatoires si un artisan / prestataire est affecté.</div>
+                            @error('date_debut')
+                                <div class="text-danger small">{{ $message }}</div>
+                            @enderror
+                        </div>
+                    </div>
+                    <div class="app-form-col">
+                        <div class="app-form-group">
+                            <label for="date_fin" class="app-form-label">
+                                <i class="fas fa-calendar-check me-2"></i>Date de fin
+                            </label>
+                            <input type="date" name="date_fin" id="date_fin" class="app-form-control"
+                                   value="{{ old('date_fin', optional($prestation->date_fin)->format('Y-m-d')) }}">
+                            @error('date_fin')
+                                <div class="text-danger small">{{ $message }}</div>
+                            @enderror
+                        </div>
+                    </div>
+                </div>
+
+                <div class="app-form-row">
+                    <div class="app-form-col">
+                        <div class="app-form-group">
+                            <label for="retenue_garantie" class="app-form-label">
+                                <i class="fas fa-shield-alt me-2"></i>Retenue de garantie (%) <span class="text-danger">*</span>
+                            </label>
+                            <input type="number" step="0.01" min="0" max="100" name="retenue_garantie" id="retenue_garantie"
+                                   class="app-form-control @error('retenue_garantie') is-invalid @enderror"
+                                   value="{{ old('retenue_garantie', $prestation->retenue_garantie ?? 10) }}" required>
+                            @error('retenue_garantie')
+                                <div class="invalid-feedback d-block">{{ $message }}</div>
+                            @enderror
+                        </div>
+                    </div>
+                    <div class="app-form-col"></div>
+                </div>
                 
                 <div class="app-form-group">
                     <label for="statut" class="app-form-label">
                         <i class="fas fa-tasks me-2"></i>Statut
                     </label>
                     <select name="statut" id="statut" class="app-form-select">
-                        <option value="En cours" {{ $prestation->statut == 'En cours' ? 'selected' : '' }}>En cours</option>
-                        <option value="Terminée" {{ $prestation->statut == 'Terminée' ? 'selected' : '' }}>Terminée</option>
-                        <option value="Annulée" {{ $prestation->statut == 'Annulée' ? 'selected' : '' }}>Annulée</option>
+                        <option value="en cours" {{ $prestation->ongletStatut() === 'en_cours' ? 'selected' : '' }}>En cours</option>
+                        <option value="terminée" {{ $prestation->ongletStatut() === 'termine' ? 'selected' : '' }}>Terminée</option>
+                        <option value="annulée" {{ $prestation->ongletStatut() === 'refuse' ? 'selected' : '' }}>Refusé</option>
                     </select>
                     <div class="app-form-text">État actuel de la prestation</div>
                 </div>

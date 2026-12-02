@@ -14,6 +14,7 @@ class LigneBonCommande extends Model
     protected $fillable = [
         'bon_commande_id',
         'article_id',
+        'designation',
         'quantite',
         'prix_unitaire',
         'remise',
@@ -21,6 +22,23 @@ class LigneBonCommande extends Model
         'quantite_recue',
         'commentaire'
     ];
+
+    /**
+     * Ligne prestation / hors stock (pas d'article catalogue).
+     */
+    public function isPrestation(): bool
+    {
+        return $this->article_id === null;
+    }
+
+    public function getLibelleLigneAttribute(): string
+    {
+        if ($this->article) {
+            return (string) $this->article->nom;
+        }
+
+        return (string) ($this->designation ?: 'Prestation');
+    }
 
     protected $casts = [
         'prix_unitaire' => 'decimal:2'

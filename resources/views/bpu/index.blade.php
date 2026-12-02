@@ -44,6 +44,65 @@
         <div class="alert alert-info mb-3">
             <strong>Mode Contrat:</strong> Vous visualisez les BPU spécifiques au contrat et les BPU utilitaires.
         </div>
+
+        @isset($bpuWorkflow)
+        <div class="card mb-3 border-{{ $bpuWorkflow->statut_badge_class }}">
+            <div class="card-body py-3">
+                <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between">
+                    <div>
+                        <strong>Circuit validation BPU :</strong>
+                        <span class="badge bg-{{ $bpuWorkflow->statut_badge_class }}">{{ $bpuWorkflow->statut_label }}</span>
+                        <div class="small text-muted mt-1">
+                            1) Saisie collaborateur → 2) Enregistrement RT → 3) Approbation RAF → 4) Validation DG
+                            @if($bpuWorkflow->disponiblePourDqe())
+                                <br><span class="text-success"><i class="fas fa-check"></i> Disponible pour montage DQE</span>
+                            @else
+                                <br><span class="text-danger"><i class="fas fa-lock"></i> Pas encore disponible pour le DQE (validation DG requise)</span>
+                            @endif
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        @if($bpuWorkflow->statut === \App\Models\BpuContratWorkflow::STATUT_EN_SAISIE && auth()->user()->hasPermission('bpu.workflow.enregistrer'))
+                        <form method="POST" action="{{ route('bpu.workflow.enregistrer') }}" onsubmit="return confirm('Enregistrer le BPU au niveau RT ?');">
+                            @csrf
+                            <input type="hidden" name="contrat_id" value="{{ $contratId }}">
+                            <button type="submit" class="btn btn-warning btn-sm">1. Enregistrer (RT)</button>
+                        </form>
+                        @endif
+
+                        @if($bpuWorkflow->statut === \App\Models\BpuContratWorkflow::STATUT_ENREGISTRE_RT && auth()->user()->hasPermission('bpu.workflow.approuver'))
+                        <form method="POST" action="{{ route('bpu.workflow.approuver') }}" onsubmit="return confirm('Approuver le BPU (RAF) ? Le collaborateur ne pourra plus modifier.');">
+                            @csrf
+                            <input type="hidden" name="contrat_id" value="{{ $contratId }}">
+                            <button type="submit" class="btn btn-info btn-sm">2. Approuver (RAF)</button>
+                        </form>
+                        @endif
+
+                        @if($bpuWorkflow->statut === \App\Models\BpuContratWorkflow::STATUT_APPROUVE_RAF && auth()->user()->hasPermission('bpu.workflow.valider'))
+                        <form method="POST" action="{{ route('bpu.workflow.valider') }}" onsubmit="return confirm('Valider le BPU (DG) ? Plus aucune modification possible ensuite.');">
+                            @csrf
+                            <input type="hidden" name="contrat_id" value="{{ $contratId }}">
+                            <button type="submit" class="btn btn-success btn-sm">3. Valider (DG)</button>
+                        </form>
+                        @endif
+
+                        @if($bpuWorkflow->statut === \App\Models\BpuContratWorkflow::STATUT_VALIDE_DG && auth()->user()->hasPermission('bpu.workflow.deverrouiller'))
+                        <form method="POST" action="{{ route('bpu.workflow.deverrouiller') }}" onsubmit="return confirm('Rendre le BPU à nouveau modifiable ? Le circuit devra être rejoué.');">
+                            @csrf
+                            <input type="hidden" name="contrat_id" value="{{ $contratId }}">
+                            <button type="submit" class="btn btn-outline-danger btn-sm">Déverrouiller (DG)</button>
+                        </form>
+                        @endif
+                    </div>
+                </div>
+                @if(isset($bpuEditable) && ! $bpuEditable)
+                <div class="alert alert-warning mb-0 mt-3 py-2">
+                    <i class="fas fa-lock"></i> Modifications verrouillées pour votre profil à ce stade.
+                </div>
+                @endif
+            </div>
+        </div>
+        @endisset
         
         <!-- Navigation entre les sections -->
         <ul class="nav nav-tabs mb-3" id="bpuTabs" role="tablist">
@@ -330,19 +389,19 @@
                                     </div>
                                     <div class="col">
                                         <label for="qte" class="form-label">Quantité</label>
-                                        <input type="number" step="0.01" name="qte" class="form-control" required>
+                                        <input type="number" step="any" name="qte" class="form-control" required>
                                     </div>
                                     <div class="col">
                                         <label for="materiaux" class="form-label">Matériaux</label>
-                                        <input type="number" step="0.01" name="materiaux" class="form-control" required>
+                                        <input type="number" step="any" name="materiaux" class="form-control" required>
                                     </div>
                                     <div class="col">
                                         <label for="main_oeuvre" class="form-label">Main d'œuvre</label>
-                                        <input type="number" step="0.01" name="main_oeuvre" class="form-control" required>
+                                        <input type="number" step="any" name="main_oeuvre" class="form-control" required>
                                     </div>
                                     <div class="col">
                                         <label for="materiel" class="form-label">Matériel</label>
-                                        <input type="number" step="0.01" name="materiel" class="form-control" required>
+                                        <input type="number" step="any" name="materiel" class="form-control" required>
                                     </div>
                                     <div class="col">
                                         <label for="unite" class="form-label">Unité</label>
@@ -591,5 +650,17 @@
     })();
 </script>
 
-<script src="{{ asset('js/bpu-calculator.js') }}"></script>
+<script src="{{ asset('js/bpu-calculator.js') }}?v={{ @filemtime(public_path('js/bpu-calculator.js')) }}"></script>
+@if(isset($bpuEditable) && ! $bpuEditable)
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var pane = document.getElementById('bpu-pane-contrat') || document.querySelector('.container-fluid');
+    if (!pane) return;
+    pane.querySelectorAll('form').forEach(function (form) {
+        if (form.action && form.action.indexOf('/bpu/workflow/') !== -1) return;
+        form.querySelectorAll('input, select, textarea, button').forEach(function (el) { el.disabled = true; });
+    });
+});
+</script>
+@endif
 @endsection

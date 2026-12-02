@@ -25,6 +25,7 @@ class FraisGenerauxParent extends Model
     ];
 
     const STATUT_BROUILLON = 'brouillon';
+    const STATUT_SOUMIS = 'soumis';
     const STATUT_VALIDE = 'valide';
     const STATUT_REFUSE = 'refuse';
 

@@ -164,10 +164,10 @@
             <div class="info-row">
                 <div class="info-label">Statut:</div>
                 <div class="info-value">
-                    @if($demandeCotation->statut == 'en cours')
+                    @if($demandeCotation->estOuverteAuTraitement())
                         <span class="status status-ongoing">En cours</span>
-                    @elseif($demandeCotation->statut == 'validée')
-                        <span class="status status-completed">Validée</span>
+                    @elseif($demandeCotation->estApprouvee())
+                        <span class="status status-completed">Approuvée</span>
                     @elseif($demandeCotation->statut == 'terminée')
                         <span class="status status-completed">Terminée</span>
                     @elseif($demandeCotation->statut == 'annulée')

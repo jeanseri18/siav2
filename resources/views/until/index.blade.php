@@ -260,12 +260,38 @@
             'category' => 'finance',
             'color' => 'danger'
         ],
+        [
+            'route' => 'roles.index',
+            'icon' => 'fa-user-shield',
+            'text' => 'Rôles & Permissions',
+            'description' => 'Gérer les rôles et cocher leurs permissions',
+            'category' => 'other',
+            'color' => 'primary'
+        ],
+        [
+            'route' => 'permissions.index',
+            'icon' => 'fa-key',
+            'text' => 'Permissions',
+            'description' => 'Catalogue des permissions du système',
+            'category' => 'other',
+            'color' => 'secondary'
+        ],
     ]; 
     @endphp
 
     <!-- Grille des utilitaires -->
     <div class="row g-4 utilities-grid">
         @foreach ($links as $link)
+            @php
+                $perm = $link['permission'] ?? $link['route'];
+                // alias routes -> permissions
+                $permAliases = [
+                    'bpu.indexuntil' => 'bpu.indexuntil',
+                    'contrats.all' => 'contrats.all',
+                ];
+                $check = $permAliases[$link['route']] ?? $link['route'];
+            @endphp
+            @if(auth()->user()->hasPermission($check))
             <div class="col-xl-3 col-lg-4 col-md-6 utility-item" data-category="{{ $link['category'] }}">
                 <div class="card utility-card h-100 shadow-sm border-0">
                     <div class="card-body d-flex flex-column">
@@ -282,6 +308,7 @@
                     </div>
                 </div>
             </div>
+            @endif
         @endforeach
     </div>
 

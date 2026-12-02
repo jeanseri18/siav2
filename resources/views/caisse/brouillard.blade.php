@@ -47,42 +47,15 @@
 
 <!-- Modal Demander une Dépense -->
 <div class="modal fade" id="demanderDepenseModal" tabindex="-1" aria-labelledby="demanderDepenseModalLabel" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-xl">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="demanderDepenseModalLabel">Demander une Dépense</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form action="{{ route('caisse.demandeDepense') }}" method="POST">
-                @csrf
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label for="motif_demande" class="form-label">Motif de la demande</label>
-                        <input type="text" class="form-control" id="motif_demande" name="motif" required>
-                    </div>
-                    <div class="mb-3">
-                        <label for="montant_demande" class="form-label">Montant demandé</label>
-                        <input type="number" class="form-control" id="montant_demande" name="montant" step="0.01" min="0" required>
-                    </div>
-                    <div class="mb-3">
-                        <label for="responsable_hierarchique" class="form-label">Responsable hiérarchique</label>
-                        <select class="form-control" id="responsable_hierarchique" name="responsable_hierarchique_id" required>
-                            <option value="">Choisir un responsable</option>
-                            @foreach($responsables as $responsable)
-                                <option value="{{ $responsable->id }}">{{ $responsable->prenom }} {{ $responsable->nom }} ({{ $responsable->poste }})</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label for="justification" class="form-label">Justification</label>
-                        <textarea class="form-control" id="justification" name="justification" rows="3" required></textarea>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
-                    <button type="submit" class="btn btn-info">Envoyer la Demande</button>
-                </div>
-            </form>
+            <div class="modal-body">
+                @include('caisse.partials.demande-depense-form')
+            </div>
         </div>
     </div>
 </div>
@@ -92,6 +65,71 @@ function openModal(modalId) {
     const modal = new bootstrap.Modal(document.getElementById(modalId));
     modal.show();
 }
+
+let ligneCounter = 0;
+
+function ajouterLigne() {
+    ligneCounter++;
+    const tbody = document.getElementById('lignes_depense_body');
+    const template = document.getElementById('ligne_template');
+    if (!tbody || !template) return;
+    const newRow = template.cloneNode(true);
+    newRow.id = 'ligne_' + ligneCounter;
+    newRow.querySelector('.ligne-numero').textContent = tbody.children.length + 1;
+    newRow.querySelectorAll('input, select, textarea').forEach(input => {
+        const name = input.getAttribute('name');
+        if (name) {
+            input.setAttribute('name', name.replace(/\[\d+\]/, '[' + ligneCounter + ']'));
+            if (input.tagName === 'SELECT') {
+                input.selectedIndex = 0;
+            } else {
+                input.value = '';
+            }
+        }
+    });
+    const qte = newRow.querySelector('.quantite-input');
+    if (qte) qte.value = '1';
+    const prix = newRow.querySelector('.prix-input');
+    if (prix) prix.value = '0';
+    const desc = newRow.querySelector('.designation-input');
+    if (desc) desc.value = '';
+    newRow.querySelector('.ligne-total').textContent = '0.00';
+    tbody.appendChild(newRow);
+    calculerTotalGeneral();
+}
+
+function supprimerLigne(button) {
+    const row = button.closest('tr');
+    const tbody = document.getElementById('lignes_depense_body');
+    if (tbody.children.length > 1) {
+        row.remove();
+        tbody.querySelectorAll('tr').forEach((r, index) => {
+            r.querySelector('.ligne-numero').textContent = index + 1;
+        });
+        calculerTotalGeneral();
+    } else {
+        alert('Vous devez conserver au moins une ligne de dépense.');
+    }
+}
+
+function calculerTotal(input) {
+    const row = input.closest('tr');
+    const quantite = parseFloat(row.querySelector('.quantite-input').value) || 0;
+    const prix = parseFloat(row.querySelector('.prix-input').value) || 0;
+    row.querySelector('.ligne-total').textContent = (quantite * prix).toFixed(2);
+    calculerTotalGeneral();
+}
+
+function calculerTotalGeneral() {
+    let total = 0;
+    document.querySelectorAll('#lignes_depense_body .ligne-total').forEach(el => {
+        total += parseFloat(el.textContent) || 0;
+    });
+    const totalEl = document.getElementById('total_general');
+    const montantEl = document.getElementById('montant_total');
+    if (totalEl) totalEl.textContent = total.toFixed(2);
+    if (montantEl) montantEl.value = total;
+}
 </script>
 
 @endsection
@@ -99,7 +137,7 @@ function openModal(modalId) {
 @section('content')
 
 @php
-    $canManageBrouillard = in_array(Auth::user()->role, ['admin', 'dg', 'caissier', 'chef_projet', 'conducteur_travaux', 'controleur_caisse'], true);
+    $canManageBrouillard = in_array(Auth::user()->role, ['admin', 'dg', 'caissier', 'caisse', 'chef_projet', 'conducteur_travaux', 'controleur_caisse'], true);
 @endphp
 
 <div class="app-fade-in">
@@ -117,9 +155,11 @@ function openModal(modalId) {
     @endif
     <div class="d-flex justify-content-between mb-3">
         <h3 class="mb-0">Gestion de Caisse</h3>
+        @if(auth()->user()->hasPermission('caisse.approvisionnement') || auth()->user()->hasPermission('caisse.approvisionnerCaisse'))
         <a href="{{ route('caisse.approvisionnement') }}" class="app-btn app-btn-primary">
-            <i class="fas fa-plus-circle me-2"></i>Nouvel Approvisionnement
+            <i class="fas fa-wallet me-2"></i>Approvisionnements caisse
         </a>
+        @endif
     </div>
     
     <!-- Tableau de bord -->
@@ -185,13 +225,20 @@ function openModal(modalId) {
         <!-- Formulaire d'approvisionnement de caisse -->
         <div class="col-md-6 mb-4">
             <div class="app-card">
-                <div class="app-card-header d-flex justify-content-between align-items-center">
-                    <h2 class="app-card-title">
+                <div class="app-card-header d-flex justify-content-between align-items-center gap-2 flex-wrap">
+                    <h2 class="app-card-title mb-0">
                         <i class="fas fa-money-bill-wave me-2"></i>Approvisionnement Rapide
                     </h2>
-                    <button class="btn btn-link" type="button" data-bs-toggle="collapse" data-bs-target="#collapseApproForm" aria-expanded="true" aria-controls="collapseApproForm">
-                        <i class="fas fa-chevron-down"></i>
-                    </button>
+                    <div class="d-flex align-items-center gap-2">
+                        @if(auth()->user()->hasPermission('caisse.approvisionnement') || auth()->user()->hasPermission('caisse.approvisionnerCaisse'))
+                        <a href="{{ route('caisse.approvisionnement') }}" class="app-btn app-btn-outline-success app-btn-sm">
+                            <i class="fas fa-list me-1"></i>Liste / Imprimer
+                        </a>
+                        @endif
+                        <button class="btn btn-link" type="button" data-bs-toggle="collapse" data-bs-target="#collapseApproForm" aria-expanded="true" aria-controls="collapseApproForm">
+                            <i class="fas fa-chevron-down"></i>
+                        </button>
+                    </div>
                 </div>
                 <div class="app-card-body collapse show" id="collapseApproForm">
                     <form action="{{ route('caisse.approvisionnerCaisse') }}" method="POST">
@@ -274,29 +321,49 @@ function openModal(modalId) {
                 </div>
                 <div class="app-card-body">
                     <div class="row g-2">
+                        @if(auth()->user()->hasPermission('caisse.demande-liste'))
                         <div class="col-6">
                             <a href="{{ route('caisse.demande-liste') }}" class="app-btn app-btn-outline-primary w-100">
                                 <i class="fas fa-list me-2"></i>Demandes de Dépense
                             </a>
                         </div>
+                        @endif
+                        @if(auth()->user()->hasPermission('caisse.saisirDepense'))
                         <div class="col-6">
                             <button class="app-btn app-btn-outline-warning w-100" onclick="openModal('saisirDepenseModal')">
                                 <i class="fas fa-minus-circle me-2"></i>Saisir Dépense
                             </button>
                         </div>
+                        @endif
+                        @if(auth()->user()->hasPermission('caisse.approvisionnement') || auth()->user()->hasPermission('caisse.approvisionnerCaisse'))
                         <div class="col-6">
                             <a href="{{ route('caisse.approvisionnement') }}" class="app-btn app-btn-outline-success w-100">
-                                <i class="fas fa-plus-circle me-2"></i>Approvisionner Caisse
+                                <i class="fas fa-wallet me-2"></i>Approvisionnements caisse
                             </a>
                         </div>
+                        @endif
+                        @if(auth()->user()->hasPermission('caisse.demandeDepense'))
                         <div class="col-6">
                             <button class="app-btn app-btn-outline-info w-100" onclick="openModal('demanderDepenseModal')">
                                 <i class="fas fa-hand-paper me-2"></i>Demander une Dépense
                             </button>
                         </div>
+                        @endif
                     </div>
-                    <div class="mt-3 text-center">
-                        <small class="text-muted">Dernière ligne (tri date opération): {{ $brouillardCaisse->first() ? $brouillardCaisse->first()->date_affichage : 'Aucune' }}</small>
+                    <div class="mt-3 pt-3 border-top">
+                        @if(auth()->user()->hasPermission('caisse.approvisionnement') || auth()->user()->hasPermission('caisse.approvisionnerCaisse'))
+                        <div class="d-grid gap-2 mb-2">
+                            <a href="{{ route('caisse.approvisionnement') }}" class="app-btn app-btn-success w-100">
+                                <i class="fas fa-list me-2"></i>Liste des approvisionnements caisse
+                            </a>
+                            <a href="{{ route('caisse.approvisionnement.export.pdf') }}" class="app-btn app-btn-outline-primary w-100" target="_blank" rel="noopener">
+                                <i class="fas fa-print me-2"></i>Afficher / Imprimer la liste
+                            </a>
+                        </div>
+                        @endif
+                        <div class="text-center">
+                            <small class="text-muted">Dernière ligne (tri date opération): {{ $brouillardCaisse->first() ? $brouillardCaisse->first()->date_affichage : 'Aucune' }}</small>
+                        </div>
                     </div>
                 </div>
             </div>

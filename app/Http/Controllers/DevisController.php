@@ -10,15 +10,33 @@ use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\Concerns\ExportsListPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
 use App\Support\PdfBranding;
+use Illuminate\Validation\ValidationException;
 
 class DevisController extends Controller
 {
     use ExportsListPdf;
 
-    public function index()
+    public function index(Request $request)
     {
-        $devis = Devis::with('client', 'articles', 'user')->get();
-        return view('devis.index', compact('devis'));
+        $onglet = $request->get('onglet', 'en_cours');
+        if (! in_array($onglet, ['en_cours', 'termine', 'refuse'], true)) {
+            $onglet = 'en_cours';
+        }
+
+        $all = Devis::with('client', 'articles', 'user')->orderByDesc('created_at')->get();
+        $counts = [
+            'en_cours' => $all->where('statut', 'En attente')->count(),
+            'termine' => $all->whereIn('statut', ['Approuvé', 'Validé'])->count(),
+            'refuse' => $all->where('statut', 'Rejeté')->count(),
+        ];
+
+        $devis = match ($onglet) {
+            'termine' => $all->whereIn('statut', ['Approuvé', 'Validé'])->values(),
+            'refuse' => $all->where('statut', 'Rejeté')->values(),
+            default => $all->where('statut', 'En attente')->values(),
+        };
+
+        return view('devis.index', compact('devis', 'onglet', 'counts'));
     }
 
     public function exportListePdf()
@@ -30,6 +48,7 @@ class DevisController extends Controller
             $rows[] = [
                 $item->ref_devis ?? '#'.$item->id,
                 $item->nom_client ?? $item->client?->nom_raison_sociale ?? '—',
+                $item->description ?: '—',
                 $item->created_at?->format('d/m/Y') ?? '—',
                 $item->user?->nom ?? '—',
                 number_format((float) ($item->total_ht ?? 0), 0, ',', ' ').' FCFA',
@@ -41,7 +60,7 @@ class DevisController extends Controller
 
         return $this->streamListPdf(
             'Liste des devis',
-            ['Référence', 'Client', 'Date', 'Créé par', 'Total HT', 'TVA', 'Total TTC', 'Statut'],
+            ['Référence', 'Client', 'Description', 'Date', 'Créé par', 'Total HT', 'TVA', 'Total TTC', 'Statut'],
             $rows,
             'liste-devis'
         );
@@ -60,6 +79,7 @@ class DevisController extends Controller
             'client_id' => 'required|exists:client_fournisseurs,id',
             'numero_client' => 'required|string|max:255',
             'nom_client' => 'required|string|max:255',
+            'description' => 'nullable|string',
             'commentaire' => 'nullable|string',
             'articles' => 'required|array|min:1',
             'articles.*.id' => 'required|exists:articles,id',
@@ -73,6 +93,7 @@ class DevisController extends Controller
                 'client_id' => $request->client_id,
                 'numero_client' => $request->numero_client,
                 'nom_client' => $request->nom_client,
+                'description' => $request->description,
                 'commentaire' => $request->commentaire,
                 'total_ht' => 0,
                 'tva' => 0,
@@ -85,12 +106,11 @@ class DevisController extends Controller
 
             $totalHT = 0;
 
-            foreach ($request->articles as $articleData) {
+            foreach ($this->lignesDevisSansDoublon($request->articles) as $articleData) {
                 $article = Article::findOrFail($articleData['id']);
-                
-                // Utiliser le prix unitaire saisi par l'utilisateur
+
                 $prixUnitaireHT = $articleData['prix_unitaire'];
-                $remise = $articleData['remise'] ?? 0;
+                $remise = $articleData['remise'];
                 $montantBrut = $prixUnitaireHT * $articleData['quantite'];
                 $montantRemise = $montantBrut * ($remise / 100);
                 $montantTotal = $montantBrut - $montantRemise;
@@ -147,6 +167,7 @@ class DevisController extends Controller
             'client_id' => 'required|exists:client_fournisseurs,id',
             'numero_client' => 'required|string|max:255',
             'nom_client' => 'required|string|max:255',
+            'description' => 'nullable|string',
             'commentaire' => 'nullable|string',
             'articles' => 'required|array|min:1',
             'articles.*.id' => 'required|exists:articles,id',
@@ -161,12 +182,11 @@ class DevisController extends Controller
 
             $totalHT = 0;
 
-            foreach ($request->articles as $articleData) {
+            foreach ($this->lignesDevisSansDoublon($request->articles) as $articleData) {
                 $article = Article::findOrFail($articleData['id']);
-                
-                // Utiliser le prix unitaire saisi par l'utilisateur
+
                 $prixUnitaireHT = $articleData['prix_unitaire'];
-                $remise = $articleData['remise'] ?? 0;
+                $remise = $articleData['remise'];
                 $montantBrut = $prixUnitaireHT * $articleData['quantite'];
                 $montantRemise = $montantBrut * ($remise / 100);
                 $montantTotal = $montantBrut - $montantRemise;
@@ -188,6 +208,7 @@ class DevisController extends Controller
                 'client_id' => $request->client_id,
                 'numero_client' => $request->numero_client,
                 'nom_client' => $request->nom_client,
+                'description' => $request->description,
                 'commentaire' => $request->commentaire,
                 'total_ht' => $totalHT,
                 'tva' => $tva,
@@ -196,6 +217,46 @@ class DevisController extends Controller
         });
 
         return redirect()->route('devis.index')->with('success', 'Devis mis à jour avec succès.');
+    }
+
+    /**
+     * Un devis n'accepte qu'une ligne par article. Les lignes identiques sont additionnées.
+     *
+     * @param  array<int, array<string, mixed>>  $articles
+     * @return list<array{id:int, quantite:int, prix_unitaire:float, remise:float}>
+     */
+    private function lignesDevisSansDoublon(array $articles): array
+    {
+        $lignes = [];
+
+        foreach ($articles as $articleData) {
+            $id = (int) $articleData['id'];
+            $prix = (float) $articleData['prix_unitaire'];
+            $remise = (float) ($articleData['remise'] ?? 0);
+            $quantite = (int) $articleData['quantite'];
+
+            if (! isset($lignes[$id])) {
+                $lignes[$id] = [
+                    'id' => $id,
+                    'quantite' => $quantite,
+                    'prix_unitaire' => $prix,
+                    'remise' => $remise,
+                ];
+                continue;
+            }
+
+            $existante = $lignes[$id];
+            if (abs($existante['prix_unitaire'] - $prix) > 0.001 || abs($existante['remise'] - $remise) > 0.001) {
+                $nom = Article::find($id)?->nom ?? ('n° '.$id);
+                throw ValidationException::withMessages([
+                    'articles' => "L'article « {$nom} » est saisi plusieurs fois avec un prix ou une remise différents. Gardez une seule ligne et ajustez la quantité.",
+                ]);
+            }
+
+            $lignes[$id]['quantite'] += $quantite;
+        }
+
+        return array_values($lignes);
     }
 
     public function destroy(Devis $devi)
@@ -236,8 +297,8 @@ class DevisController extends Controller
 
         $devi->update(['statut' => 'Approuvé']);
         
-        return redirect()->route('devis.index')
-            ->with('success', 'Devis approuvé avec succès.');
+        return redirect()->route('devis.index', ['onglet' => 'termine'])
+            ->with('success', 'Devis approuvé. Il est rangé dans Terminé.');
     }
 
     /**
@@ -254,8 +315,8 @@ class DevisController extends Controller
 
         $devi->update(['statut' => 'Rejeté']);
         
-        return redirect()->route('devis.index')
-            ->with('success', 'Devis rejeté avec succès.');
+        return redirect()->route('devis.index', ['onglet' => 'refuse'])
+            ->with('success', 'Devis rejeté. Il est rangé dans Refusé.');
     }
 
     /**

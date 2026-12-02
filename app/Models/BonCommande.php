@@ -18,22 +18,32 @@ class BonCommande extends Model
         'demande_approvisionnement_id',
         'demande_achat_id',
         'projet_id',
+        'projet_autre',
         'demande_cotation_id',
+        'portee_lignes',
+        'demande_depense_id',
         'user_id',
         'montant_total',
         'date_livraison_prevue',
         'statut',
         'conditions_paiement',
         'notes',
+        'objet_demande',
         'mode_reglement',
         'delai_reglement',
-        'lieu_livraison'
+        'lieu_livraison',
+        'approuvee_raf_at',
+        'approuvee_raf_par',
+        'validee_dg_at',
+        'validee_dg_par',
     ];
 
     protected $casts = [
         'date_commande' => 'date',
         'date_livraison_prevue' => 'date',
-        'montant_total' => 'decimal:2'
+        'montant_total' => 'decimal:2',
+        'approuvee_raf_at' => 'datetime',
+        'validee_dg_at' => 'datetime',
     ];
 
     public function fournisseur()
@@ -61,9 +71,49 @@ class BonCommande extends Model
         return $this->belongsTo(DemandeCotation::class, 'demande_cotation_id');
     }
 
+    public function libellePortee(): string
+    {
+        return match ($this->portee_lignes) {
+            'articles' => 'Matériaux',
+            'prestations' => 'Transport',
+            default => '',
+        };
+    }
+
+    public function bonJumeau(): ?self
+    {
+        if (! $this->demande_cotation_id || ! in_array($this->portee_lignes, ['articles', 'prestations'], true)) {
+            return null;
+        }
+
+        $autre = $this->portee_lignes === 'articles' ? 'prestations' : 'articles';
+
+        return self::query()
+            ->where('demande_cotation_id', $this->demande_cotation_id)
+            ->where('portee_lignes', $autre)
+            ->where('statut', '!=', 'annulée')
+            ->where('id', '!=', $this->id)
+            ->first();
+    }
+
+    public function demandeDepense()
+    {
+        return $this->belongsTo(DemandeDepense::class, 'demande_depense_id');
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function approuveParRaf()
+    {
+        return $this->belongsTo(User::class, 'approuvee_raf_par');
+    }
+
+    public function valideParDg()
+    {
+        return $this->belongsTo(User::class, 'validee_dg_par');
     }
 
     public function lignes()

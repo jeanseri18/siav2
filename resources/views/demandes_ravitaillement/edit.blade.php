@@ -271,6 +271,21 @@
 @push('scripts')
 <script>
 $(document).ready(function() {
+    function syncDateLivraisonMin() {
+        var debut = $('#date_demande').val();
+        var $livraison = $('#date_livraison_souhaitee');
+        if (debut) {
+            $livraison.attr('min', debut);
+            if ($livraison.val() && $livraison.val() < debut) {
+                $livraison.val(debut);
+            }
+        } else {
+            $livraison.removeAttr('min');
+        }
+    }
+    $('#date_demande').on('change', syncDateLivraisonMin);
+    syncDateLivraisonMin();
+
     let articleIndex = {{ $demandeRavitaillement->lignes->count() }};
     
     // Ajouter un nouvel article

@@ -11,6 +11,7 @@
     </div>
     
     <div class="dashboard-grid">
+        @if(auth()->user()->peutVoirUi('card.utilitaire.liste'))
         <a href="{{ route('until') }}" class="dashboard-card primary">
             <div class="card-icon">
                 <i class="fas fa-list"></i>
@@ -20,7 +21,9 @@
                 <p>Consulter tous les utilitaires disponibles</p>
             </div>
         </a>
+        @endif
         
+        @if(auth()->user()->peutVoirUi('card.utilitaire.config'))
         <a href="{{ route('config-global.index') }}" class="dashboard-card warning">
             <div class="card-icon">
                 <i class="fas fa-chart-bar"></i>
@@ -30,8 +33,7 @@
                 <p>Parametre sytème</p>
             </div>
         </a>
-        
-      
+        @endif
     </div>
 </div>
 <style>

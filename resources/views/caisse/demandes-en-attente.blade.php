@@ -57,17 +57,25 @@
                                             <span class="app-badge app-badge-info app-badge-pill">
                                                 <i class="fas fa-user-check me-1"></i> En attente RAF
                                             </span>
+                                        @elseif($demande->statut == 'approuve_raf')
+                                            <span class="app-badge app-badge-primary app-badge-pill">
+                                                <i class="fas fa-check-double me-1"></i> En attente DG
+                                            </span>
                                         @endif
                                     </td>
                                     <td>
                                         <div class="app-d-flex app-gap-1">
-                                            <!-- Bouton PDF -->
+                                            <a href="{{ route('caisse.voirDemandeDepense', $demande->id) }}" class="app-btn app-btn-outline-primary app-btn-sm" title="Voir le détail">
+                                                <i class="fas fa-eye me-1"></i> Détail
+                                            </a>
+                                            @if(auth()->user()->hasPermission('caisse.voirDemandeDepensePDF'))
                                             <a href="{{ route('caisse.voirDemandeDepensePDF', $demande->id) }}" target="_blank" class="app-btn app-btn-primary app-btn-sm app-btn-icon" title="Voir en PDF">
                                                 <i class="fas fa-file-pdf"></i>
                                             </a>
+                                            @endif
                                             
                                             <!-- Boutons d'approbation pour responsable -->
-                                            @if($demande->statut == 'en_attente_responsable' && ($demande->responsable_hierarchique_id == Auth::id() || in_array(Auth::user()->role, ['admin', 'dg'])))
+                                            @if($demande->statut == 'en_attente_responsable' && auth()->user()->hasPermission('caisse.depense.approuver') && ($demande->responsable_hierarchique_id == Auth::id() || in_array(Auth::user()->role, ['admin', 'dg'])))
                                                 <button type="button" class="app-btn app-btn-success app-btn-sm" onclick="approuverDemande({{ $demande->id }}, 'responsable', 'approuver')" title="Approuver">
                                                     <i class="fas fa-check"></i> Approuver
                                                 </button>
@@ -77,11 +85,19 @@
                                             @endif
                                             
                                             <!-- Boutons d'approbation pour RAF -->
-                                            @if($demande->statut == 'approuve_responsable' && in_array(Auth::user()->role, ['admin', 'dg']))
+                                            @if($demande->statut == 'approuve_responsable' && in_array(strtolower((string) Auth::user()->role), ['admin', 'dg', 'raf'], true))
                                                 <button type="button" class="app-btn app-btn-success app-btn-sm" onclick="approuverDemande({{ $demande->id }}, 'raf', 'approuver')" title="Approuver RAF">
                                                     <i class="fas fa-check-double"></i> Approuver
                                                 </button>
                                                 <button type="button" class="app-btn app-btn-danger app-btn-sm" onclick="approuverDemande({{ $demande->id }}, 'raf', 'rejeter')" title="Rejeter RAF">
+                                                    <i class="fas fa-times"></i> Rejeter
+                                                </button>
+                                            @endif
+                                            @if($demande->statut == 'approuve_raf' && in_array(strtolower((string) Auth::user()->role), ['admin', 'dg'], true))
+                                                <button type="button" class="app-btn app-btn-success app-btn-sm" onclick="approuverDemande({{ $demande->id }}, 'dg', 'approuver')" title="Valider (DG)">
+                                                    <i class="fas fa-stamp"></i> Valider
+                                                </button>
+                                                <button type="button" class="app-btn app-btn-danger app-btn-sm" onclick="approuverDemande({{ $demande->id }}, 'dg', 'rejeter')" title="Rejeter (DG)">
                                                     <i class="fas fa-times"></i> Rejeter
                                                 </button>
                                             @endif
@@ -194,6 +210,17 @@
                 submitBtn.className = 'btn btn-success';
             } else {
                 title.textContent = 'Rejeter la demande (RAF)';
+                submitBtn.textContent = 'Rejeter';
+                submitBtn.className = 'btn btn-danger';
+            }
+        } else if (type === 'dg') {
+            form.action = `{{ url('caisse/valider-dg') }}/${demandeId}`;
+            if (action === 'approuver') {
+                title.textContent = 'Valider la demande (DG)';
+                submitBtn.textContent = 'Valider';
+                submitBtn.className = 'btn btn-success';
+            } else {
+                title.textContent = 'Rejeter la demande (DG)';
                 submitBtn.textContent = 'Rejeter';
                 submitBtn.className = 'btn btn-danger';
             }

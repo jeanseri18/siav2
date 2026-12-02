@@ -178,7 +178,17 @@
                                 <i class="fas fa-shield-alt me-2"></i>PPSI (Protection et Prévention Sécurité Incendie)
                             </label>
                         </div>
-                        <div class="app-form-text">Cochez si l'artisan possède une certification PPSI</div>
+                        <div class="app-form-text">Si coché, une retenue PPSI de 2 % est prélevée sur chaque décompte.</div>
+                    </div>
+
+                    <div class="app-form-group">
+                        <div class="app-form-check">
+                            <input type="checkbox" name="assujetti_tva" id="assujetti_tva" class="app-form-check-input" value="1" {{ old('assujetti_tva') ? 'checked' : '' }}>
+                            <label for="assujetti_tva" class="app-form-check-label">
+                                <i class="fas fa-percent me-2"></i>Soumis à la TVA 18 %
+                            </label>
+                        </div>
+                        <div class="app-form-text">Sans cette case, aucune TVA 18 % ne pourra être appliquée sur ses décomptes.</div>
                     </div>
                 </div>
                 

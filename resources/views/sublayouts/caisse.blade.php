@@ -10,7 +10,7 @@
     </div>
     
     <div class="dashboard-grid">
-        @if(auth()->user()->hasPermission('caisse.depense.create'))
+        @if(auth()->user()->peutVoirUi('card.caisse.brouillard'))
         <a href="{{ route('caisse.brouillard') }}" class="dashboard-card primary">
             <div class="card-icon">
                 <i class="fas fa-book"></i>
@@ -21,7 +21,7 @@
             </div>
         </a>
         @endif
-        @if(auth()->user()->hasPermission('caisse.depense.create'))
+        @if(auth()->user()->peutVoirUi('card.caisse.demande_liste'))
         <a href="{{ route('caisse.demande-liste') }}" class="dashboard-card info">
             <div class="card-icon">
                 <i class="fas fa-list-alt"></i>
@@ -32,7 +32,7 @@
             </div>
         </a>
         @endif
-        @if(auth()->user()->hasPermission('caisse.depense.create'))
+        @if(auth()->user()->peutVoirUi('card.caisse.saisir'))
         <button class="dashboard-card success" onclick="openModal('saisirDepenseModal')">
             <div class="card-icon">
                 <i class="fas fa-plus-circle"></i>
@@ -43,16 +43,18 @@
             </div>
         </button>
         @endif
-        <button class="dashboard-card warning" onclick="openModal('approvisionnerModal')">
+        @if(auth()->user()->peutVoirUi('card.caisse.approvisionner'))
+        <a href="{{ route('caisse.approvisionnement') }}" class="dashboard-card warning">
             <div class="card-icon">
                 <i class="fas fa-wallet"></i>
             </div>
             <div class="card-content">
-                <h3>Approvisionner Caisse</h3>
-                <p>Ajouter des fonds à la caisse</p>
+                <h3>Approvisionnements caisse</h3>
+                <p>Liste, impression et nouvel approvisionnement</p>
             </div>
-        </button>
-        @if(auth()->user()->hasPermission('caisse.depense.create'))
+        </a>
+        @endif
+        @if(auth()->user()->peutVoirUi('card.caisse.demander'))
         <button class="dashboard-card secondary" onclick="openModal('demanderDepenseModal')">
             <div class="card-icon">
                 <i class="fas fa-hand-holding-usd"></i>
@@ -64,8 +66,7 @@
         </button>
         @endif 
 
-        @if(in_array(Auth::user()->role, ['chef_projet', 'conducteur_travaux', 'admin', 'dg']))
-        @if(auth()->user()->hasPermission('caisse.depense.approuver'))
+        @if(auth()->user()->peutVoirUi('card.caisse.approuver'))
         <a href="{{ route('caisse.demandesEnAttente') }}" class="dashboard-card secondary">
             <div class="card-icon">
                 <i class="fas fa-check-circle"></i>
@@ -75,7 +76,6 @@
                 <p>Approuver les demandes de dépense en attente</p>
             </div>
         </a>
-        @endif
         @endif
     </div>
 </div>
@@ -186,7 +186,7 @@
                 </div>
                 
                 <div class="d-flex justify-content-between">
-                    <a href="{{ route('caisse.approvisionnement') }}" class="btn-modern btn-secondary-modern">
+                    <a href="{{ route('caisse.approvisionnement.create') }}" class="btn-modern btn-secondary-modern">
                         <i class="fas fa-external-link-alt"></i> Formulaire détaillé
                     </a>
                     <button type="submit" class="btn-modern btn-primary-modern">
@@ -205,95 +205,7 @@
             <button class="modal-close" onclick="closeModal('demanderDepenseModal')">&times;</button>
         </div>
         <div class="modal-body-modern">
-            <form action="{{ route('caisse.demandeDepense') }}" method="POST" class="modern-form" id="demandeDepenseForm">
-                @csrf
-                <div class="form-group">
-                    <label for="mois_demande"><i class="fas fa-calendar-alt"></i> Mois</label>
-                    <select id="mois_demande" name="mois" class="form-control-modern" required>
-                        <option value="Janvier">Janvier</option>
-                        <option value="Février">Février</option>
-                        <option value="Mars">Mars</option>
-                        <option value="Avril">Avril</option>
-                        <option value="Mai">Mai</option>
-                        <option value="Juin">Juin</option>
-                        <option value="Juillet">Juillet</option>
-                        <option value="Août">Août</option>
-                        <option value="Septembre">Septembre</option>
-                        <option value="Octobre">Octobre</option>
-                        <option value="Novembre">Novembre</option>
-                        <option value="Décembre">Décembre</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label for="objet_demande"><i class="fas fa-tag"></i> Objet</label>
-                    <input type="text" id="objet_demande" name="objet" class="form-control-modern" placeholder="Objet de la demande" required>
-                </div>
-                <div class="form-group">
-                    <label for="beneficiaires_demande"><i class="fas fa-users"></i> Bénéficiaires</label>
-                    <input type="text" id="beneficiaires_demande" name="beneficiaires" class="form-control-modern" placeholder="Bénéficiaires">
-                </div>
-                
-                <div class="form-group">
-                    <label><i class="fas fa-list"></i> Lignes de dépense</label>
-                    <div class="table-responsive">
-                        <table class="table table-bordered" id="lignes_depense_table">
-                            <thead>
-                                <tr>
-                                    <th>#</th>
-                                    <th>Désignation</th>
-                                    <th>Quantité</th>
-                                    <th>Prix unitaire</th>
-                                    <th>Total</th>
-                                    <th>Action</th>
-                                </tr>
-                            </thead>
-                            <tbody id="lignes_depense_body">
-                                <tr id="ligne_template">
-                                    <td><span class="ligne-numero">1</span></td>
-                                    <td>
-                                        <input type="text" name="lignes[0][designation]" class="form-control-modern designation-input" placeholder="Désignation" required>
-                                    </td>
-                                    <td>
-                                        <input type="number" name="lignes[0][quantite]" class="form-control-modern quantite-input" placeholder="Qté" value="1" min="1" required onchange="calculerTotal(this)">
-                                    </td>
-                                    <td>
-                                        <input type="number" name="lignes[0][prix_unitaire]" class="form-control-modern prix-input" placeholder="0.00" step="0.01" required onchange="calculerTotal(this)">
-                                    </td>
-                                    <td>
-                                        <span class="ligne-total">0.00</span>
-                                    </td>
-                                    <td>
-                                        <button type="button" class="btn-modern btn-danger-modern btn-sm" onclick="supprimerLigne(this)">
-                                            <i class="fas fa-trash"></i>
-                                        </button>
-                                    </td>
-                                </tr>
-                            </tbody>
-                            <tfoot>
-                                <tr>
-                                    <td colspan="4" class="text-right"><strong>Total:</strong></td>
-                                    <td colspan="2">
-                                        <span id="total_general">0.00</span>
-                                        <input type="hidden" name="montant_total" id="montant_total" value="0">
-                                    </td>
-                                </tr>
-                            </tfoot>
-                        </table>
-                    </div>
-                    <button type="button" class="btn-modern btn-info-modern" onclick="ajouterLigne()">
-                        <i class="fas fa-plus"></i> Ajouter une ligne
-                    </button>
-                </div>
-                
-                <div class="form-group">
-                    <label for="date_emission"><i class="fas fa-calendar-alt"></i> Date d'émission</label>
-                    <input type="datetime-local" id="date_emission" name="date_emission" class="form-control-modern" value="{{ date('Y-m-d\TH:i') }}" required>
-                </div>
-                
-                <button type="submit" class="btn-modern btn-primary-modern">
-                    <i class="fas fa-paper-plane"></i> Envoyer la demande
-                </button>
-            </form>
+            @include('caisse.partials.demande-depense-form')
         </div>
     </div>
 </div>
@@ -369,6 +281,10 @@
 .modal-lg {
     max-width: 1000px;
     width: 95%;
+}
+#demanderDepenseModal .modal-content-modern.modal-lg {
+    max-width: 1280px;
+    width: 96vw;
 }
 
 .dashboard-section.finances {
@@ -802,17 +718,27 @@ function ajouterLigne() {
     newRow.querySelector('.ligne-numero').textContent = tbody.children.length + 1;
     
     // Mettre à jour les noms des champs pour qu'ils soient uniques
-    const inputs = newRow.querySelectorAll('input');
-    inputs.forEach(input => {
+    newRow.querySelectorAll('input, select, textarea').forEach(input => {
         const name = input.getAttribute('name');
         if (name) {
             input.setAttribute('name', name.replace(/\[\d+\]/, '[' + ligneCounter + ']'));
-            input.value = '';
+            if (input.tagName === 'SELECT') {
+                input.selectedIndex = 0;
+            } else {
+                input.value = '';
+            }
         }
     });
     
     // Réinitialiser les valeurs par défaut
-    newRow.querySelector('.quantite-input').value = '1';
+    const qte = newRow.querySelector('.quantite-input');
+    if (qte) qte.value = '1';
+    const prix = newRow.querySelector('.prix-input');
+    if (prix) prix.value = '0';
+    const desc = newRow.querySelector('.designation-input');
+    if (desc) desc.value = '';
+    const unite = newRow.querySelector('.unite-input');
+    if (unite) unite.value = '';
     newRow.querySelector('.ligne-total').textContent = '0.00';
     
     // Ajouter la nouvelle ligne au tableau
@@ -872,26 +798,10 @@ function calculerTotalGeneral() {
 
 // Initialiser les fonctions au chargement de la page
 document.addEventListener('DOMContentLoaded', function() {
-    // Initialiser l'affichage des champs de paiement
-    togglePaiementFields();
-    
-    // Initialiser le calcul du total pour la première ligne
-    const premiereLigne = document.getElementById('ligne_template');
-    if (premiereLigne) {
-        const prixInput = premiereLigne.querySelector('.prix-input');
-        if (prixInput) {
-            prixInput.addEventListener('input', function() {
-                calculerTotal(this);
-            });
-        }
-        
-        const quantiteInput = premiereLigne.querySelector('.quantite-input');
-        if (quantiteInput) {
-            quantiteInput.addEventListener('input', function() {
-                calculerTotal(this);
-            });
-        }
+    if (typeof ddUpdateMoyenReglement === 'function') {
+        ddUpdateMoyenReglement();
     }
+    calculerTotalGeneral();
 });
 </script>
 @endsection

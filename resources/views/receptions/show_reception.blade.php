@@ -16,7 +16,7 @@
                 <a href="{{ route('receptions.bon-livraison.pdf', $reception->id) }}" class="btn btn-danger btn-sm" target="_blank">
                     <i class="fas fa-file-pdf me-1"></i> Bon de livraison fournisseur (PDF)
                 </a>
-                <a href="{{ route('receptions.show', $reception->bonCommande->id) }}" class="btn reception-btn-accent btn-sm">
+                <a href="{{ route('receptions.show', ['reception' => $reception->bonCommande->id, 'bon' => 1]) }}" class="btn reception-btn-accent btn-sm">
                     <i class="fas fa-file-invoice me-1"></i> Voir le bon de commande
                 </a>
             </div>
@@ -122,18 +122,27 @@
                             @foreach($reception->lignes as $ligne)
                                 <tr>
                                     <td>
-                                        <strong class="reception-article-name">{{ $ligne->article->nom }}</strong>
-                                        @if($ligne->article->description)
+                                        @php
+                                            $libelleRec = $ligne->article?->nom
+                                                ?? $ligne->ligneBonCommande?->libelle_ligne
+                                                ?? 'Prestation';
+                                        @endphp
+                                        <strong class="reception-article-name">{{ $libelleRec }}</strong>
+                                        @if(!$ligne->article_id)
+                                            <br><span class="badge bg-secondary">Hors stock</span>
+                                        @elseif($ligne->article?->description)
                                             <br><small class="text-muted">{{ Str::limit($ligne->article->description, 50) }}</small>
                                         @endif
                                     </td>
-                                    <td><code class="reception-code">{{ $ligne->article->reference_fournisseur ?? $ligne->article->reference }}</code></td>
+                                    <td><code class="reception-code">{{ $ligne->article?->reference_fournisseur ?? $ligne->article?->reference ?? 'Prest.' }}</code></td>
                                     <td>
                                         @php
-                                            $um = $ligne->article->uniteMesure ?? null;
+                                            $um = $ligne->article?->uniteMesure ?? null;
                                         @endphp
                                         @if($um)
                                             <span class="text-nowrap">{{ $um->ref ?? $um->nom ?? '—' }}</span>
+                                        @elseif(!$ligne->article_id)
+                                            <span class="text-nowrap text-secondary">Forfait</span>
                                         @else
                                             <span class="text-muted">—</span>
                                         @endif

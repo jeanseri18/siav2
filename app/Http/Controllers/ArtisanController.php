@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use App\Models\Artisan;
 use App\Models\CorpMetier;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -64,6 +65,7 @@ class ArtisanController extends Controller
             'tel2' => 'nullable|string|max:20',
             'mail' => 'nullable|email|max:255',
             'ppsi' => 'nullable|boolean',
+            'assujetti_tva' => 'nullable|boolean',
         ]);
 
          $lastReference = \App\Models\Reference::where('nom', 'Code Artisans')
@@ -77,7 +79,10 @@ $newReference = 'Ouv_' . now()->format('YmdHis'); // Utiliser un underscore et a
 // Ajouter la référence générée à la requête
 $request->merge([
 'reference' => $newReference,
+'ppsi' => $request->boolean('ppsi'),
+'assujetti_tva' => $request->boolean('assujetti_tva'),
 ]);
+        $this->assurerTvaArtisan();
         Artisan::create($request->all());
         return redirect()->route('artisans.index')->with('success', 'Artisan ajouté avec succès.');
     }
@@ -111,12 +116,31 @@ $request->merge([
             'tel2' => 'nullable|string|max:20',
             'mail' => 'nullable|email|max:255',
             'ppsi' => 'nullable|boolean',
+            'assujetti_tva' => 'nullable|boolean',
         ]);
 
+        $this->assurerTvaArtisan();
         $artisan = Artisan::findOrFail($id);
+        $request->merge([
+            'ppsi' => $request->boolean('ppsi'),
+            'assujetti_tva' => $request->boolean('assujetti_tva'),
+        ]);
         $artisan->update($request->all());
 
         return redirect()->route('artisans.index')->with('success', 'Artisan mis à jour avec succès.');
+    }
+
+    private function assurerTvaArtisan(): void
+    {
+        try {
+            if (Schema::hasTable('artisan') && ! Schema::hasColumn('artisan', 'assujetti_tva')) {
+                Schema::table('artisan', function ($table) {
+                    $table->boolean('assujetti_tva')->default(false);
+                });
+            }
+        } catch (\Throwable $e) {
+            // Colonne ajoutée aussi par le script SQL de déploiement.
+        }
     }
 
     public function destroy($id) {

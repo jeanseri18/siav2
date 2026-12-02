@@ -37,6 +37,11 @@
             text-align: left;
         }
         .items-table thead th.col-qty { text-align: right; }
+        .items-table thead th,
+        .items-table tbody td {
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
         .items-table tbody td {
             border-left: 1px solid #000;
             border-right: 1px solid #000;
@@ -44,7 +49,13 @@
             border-bottom: none;
             padding: 6px 8px;
             font-size: 10.5px;
+            vertical-align: top;
         }
+        .items-table .col-ref {
+            width: 20%;
+            word-break: break-all;
+        }
+        .items-table .col-desc { width: 34%; }
         .items-table tbody tr.items-spacer td {
             height: 110px;
             border-bottom: 1px solid #000;
@@ -167,9 +178,9 @@
     <thead>
         <tr>
             <th width="8%">N° Ligne</th>
-            <th width="14%">Ref. Produit</th>
-            <th width="38%">Désignation</th>
-            <th width="12%">Unité</th>
+            <th class="col-ref">Ref. Produit</th>
+            <th class="col-desc">Désignation</th>
+            <th width="10%">Unité</th>
             <th width="14%" class="col-qty">Qté commandée</th>
             <th width="14%" class="col-qty">Qté livrée</th>
         </tr>
@@ -178,8 +189,8 @@
         @forelse($bl['lignes'] as $ligne)
             <tr>
                 <td>{{ $ligne['numero_ligne'] }}</td>
-                <td>{{ $ligne['ref_produit'] }}</td>
-                <td>{{ $ligne['designation'] }}</td>
+                <td class="col-ref">{{ $ligne['ref_produit'] }}</td>
+                <td class="col-desc">{{ $ligne['designation'] }}</td>
                 <td>{{ $ligne['unite'] }}</td>
                 <td class="col-qty">{{ $fmtQty($ligne['quantite_commandee']) }}</td>
                 <td class="col-qty">{{ $fmtQty($ligne['quantite_livree']) }}</td>

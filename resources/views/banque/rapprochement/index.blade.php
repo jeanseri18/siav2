@@ -28,9 +28,11 @@
         <div class="app-card-header">
             <h2 class="app-card-title"><i class="fas fa-filter me-2"></i>Actions & filtres</h2>
             <div class="app-card-actions">
+@if(auth()->user()->hasPermission('banque.mouvements.create'))
                 <a href="{{ route('banque.mouvements.create') }}" class="app-btn app-btn-outline-primary app-btn-sm">
                     <i class="fas fa-plus me-2"></i>Renseigner une opération
                 </a>
+                @endif
                 <a href="{{ route('banque.soldes.index') }}" class="app-btn app-btn-outline-success app-btn-sm">
                     <i class="fas fa-balance-scale me-2"></i>Comparer les soldes
                 </a>
@@ -74,7 +76,7 @@
                         <th>Type</th>
                         <th>Mode</th>
                         <th>Montant</th>
-                        <th>Pièce</th>
+                        <th>N° Chèque</th>
                         <th>Bénéficiaire</th>
                         <th>Valider</th>
                     </tr>
@@ -94,6 +96,7 @@
                         <td>{{ $mvt->numero_piece ?: '-' }}</td>
                         <td>{{ $mvt->beneficiaire ?: '-' }}</td>
                         <td>
+                            @if(auth()->user()->hasPermission('banque.rapprochement.toggle'))
                             <form method="POST" action="{{ route('banque.rapprochement.toggle', $mvt) }}">
                                 @csrf
                                 @method('PATCH')
@@ -102,6 +105,7 @@
                                     Passé
                                 </button>
                             </form>
+                            @endif
                         </td>
                     </tr>
                     @empty

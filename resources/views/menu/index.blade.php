@@ -209,6 +209,7 @@
 
         <div class="grid">
             <!-- Gestion de Projets -->
+            @if(auth()->user()->hasPermission('projets.index') || auth()->user()->hasPermission('projets.show'))
             <div class="card card-projets">
                 <div class="card-icon">
                     <i class="fas fa-project-diagram"></i>
@@ -219,8 +220,10 @@
                     Accéder <i class="fas fa-arrow-right"></i>
                 </button>
             </div>
+            @endif
 
             <!-- Gestion de Stock -->
+            @if(auth()->user()->hasPermission('articles.index') || auth()->user()->hasPermission('stock.show'))
             <div class="card card-stock">
                 <div class="card-icon">
                     <i class="fas fa-boxes"></i>
@@ -231,8 +234,10 @@
                     Accéder <i class="fas fa-arrow-right"></i>
                 </button>
             </div>
+            @endif
 
             <!-- Gestion Commerciale -->
+            @if(auth()->user()->hasPermission('ventes.show') || auth()->user()->hasPermission('clients.index'))
             <div class="card card-commercial">
                 <div class="card-icon">
                     <i class="fas fa-handshake"></i>
@@ -243,8 +248,10 @@
                     Accéder <i class="fas fa-arrow-right"></i>
                 </button>
             </div>
+            @endif
 
             <!-- Accès Privilèges -->
+            @if(auth()->user()->hasPermission('users.index') || auth()->user()->hasPermission('users.show'))
             <div class="card card-acces">
                 <div class="card-icon">
                     <i class="fas fa-user-shield"></i>
@@ -255,8 +262,10 @@
                     Accéder <i class="fas fa-arrow-right"></i>
                 </button>
             </div>
+            @endif
 
             <!-- Utilitaires -->
+            @if(auth()->user()->hasPermission('config-global.index') || auth()->user()->hasPermission('references.index') || auth()->user()->hasPermission('pays.index') || auth()->user()->hasPermission('bu.index'))
             <div class="card card-utils">
                 <div class="card-icon">
                     <i class="fas fa-tools"></i>
@@ -267,8 +276,10 @@
                     Accéder <i class="fas fa-arrow-right"></i>
                 </button>
             </div>
+            @endif
 
             <!-- Tableau de Bord -->
+            @if(auth()->user()->hasPermission('statistiques.index'))
             <div class="card card-tableau">
                 <div class="card-icon">
                     <i class="fas fa-chart-line"></i>
@@ -279,8 +290,10 @@
                     Accéder <i class="fas fa-arrow-right"></i>
                 </button>
             </div>
+            @endif
 
             <!-- Gestion de la Trésorerie -->
+            @if(auth()->user()->peutVoirTresorerie())
             <div class="card card-tresorerie">
                 <div class="card-icon">
                     <i class="fas fa-coins"></i>
@@ -291,6 +304,7 @@
                     Accéder <i class="fas fa-arrow-right"></i>
                 </button>
             </div>
+            @endif
 
             <!-- Guides Utilisateurs -->
             <div class="card card-guides">
@@ -315,7 +329,14 @@
                 'articles.index': '/articles',
                 'clients.index': '/clients',
                 'users.index': '/users',
-                'statistiques.index': '/statistiques'
+                'statistiques.index': '/statistiques',
+                'guides.index': '/guides',
+                'sublayouts_projet': '/sublayouts_projet',
+                'sublayouts_article': '/sublayouts_article',
+                'sublayouts_vente': '/sublayouts_vente',
+                'sublayouts_user': '/sublayouts_user',
+                'sublayouts_until': '/sublayouts_until',
+                'sublayouts_tresorerie': '/sublayouts_tresorerie'
             };
             
             if (routes[route]) {

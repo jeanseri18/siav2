@@ -74,6 +74,7 @@ class DQELigneController extends Controller
         
         $updateData = [
             'designation' => $request->designation,
+            'section' => $request->input('section'),
             'unite' => $request->unite,
             'quantite' => $request->quantite,
             'pu_ht' => $request->pu_ht,
@@ -92,14 +93,25 @@ class DQELigneController extends Controller
         
         // Recharger le DQE avec les totaux mis à jour
         $dqe = $ligne->dqe->fresh();
-        
+        $ligne->refresh();
+
+        // Forcer des nombres JSON (évite .toFixed() JS sur des chaînes decimal:6)
         return response()->json([
             'success' => true,
             'message' => 'Ligne modifiée avec succès.',
-            'ligne' => $ligne->load(['rubrique', 'dqe']),
+            'ligne' => [
+                'id' => $ligne->id,
+                'designation' => $ligne->designation,
+                'section' => $ligne->section,
+                'unite' => $ligne->unite,
+                'quantite' => (float) $ligne->quantite,
+                'pu_ht' => (float) $ligne->pu_ht,
+                'montant_ht' => (float) $ligne->montant_ht,
+                'rubrique_id' => $ligne->rubrique_id,
+            ],
             'dqe' => [
-                'montant_total_ht' => $dqe->montant_total_ht
-            ]
+                'montant_total_ht' => (float) $dqe->montant_total_ht,
+            ],
         ]);
     }
     

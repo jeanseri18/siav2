@@ -90,6 +90,13 @@
                                         </a>
                                     </li>
                                     @endif
+                                    @if(auth()->user()->role === 'admin')
+                                    <li>
+                                        <a class="dropdown-item" href="{{ route('users.permissions.edit', $user->id) }}">
+                                            <i class="fas fa-user-lock me-2 text-info"></i>Permissions individuelles
+                                        </a>
+                                    </li>
+                                    @endif
                                     @if(auth()->user()->hasPermission('users.destroy'))
                                     <li><hr class="dropdown-divider"></li>
                                     <li>

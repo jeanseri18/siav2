@@ -82,7 +82,7 @@
                     </div>
 
                     <div class="col-md-4">
-                        <label for="numero_piece" class="form-label">Numéro pièce (chèque, virement…)</label>
+                        <label for="numero_piece" class="form-label">N° Chèque</label>
                         <input type="text" name="numero_piece" id="numero_piece" value="{{ old('numero_piece', $mouvementBancaire->numero_piece) }}" class="form-control @error('numero_piece') is-invalid @enderror">
                         @error('numero_piece')
                         <div class="invalid-feedback d-block">{{ $message }}</div>

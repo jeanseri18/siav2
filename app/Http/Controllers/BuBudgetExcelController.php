@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\BuBudgetExcel;
 use App\Models\BuBudgetExcelRow;
 use App\Models\BuBudgetExcelValue;
+use App\Models\BuBudgetRevision;
 use App\Models\TypeTravaux;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -18,9 +19,31 @@ class BuBudgetExcelController extends Controller
             return redirect()->route('select.bu')->withErrors(['error' => 'Veuillez sélectionner un bus avant d\'accéder à cette page.']);
         }
 
-        $budgets = BuBudgetExcel::where('bu_id', $buId)->orderByDesc('annee')->get();
+        $budgets = BuBudgetExcel::where('bu_id', $buId)
+            ->with(['revisionActive', 'revisionAcceptee'])
+            ->orderByDesc('annee')
+            ->get();
 
-        return view('bu-budget.index', compact('budgets'));
+        $anneeCourante = (int) now()->format('Y');
+        foreach ($budgets as $budget) {
+            $budget->syncStatutCalendaire($anneeCourante);
+        }
+
+        $revisionAcceptee = BuBudgetRevision::query()
+            ->where('statut', BuBudgetRevision::STATUT_ACCEPTEE)
+            ->whereHas('budget', fn ($q) => $q->where('bu_id', $buId))
+            ->with('budget')
+            ->latest('decide_at')
+            ->first();
+
+        $anneeSuggestion = $anneeCourante;
+
+        return view('bu-budget.index', compact(
+            'budgets',
+            'revisionAcceptee',
+            'anneeCourante',
+            'anneeSuggestion'
+        ));
     }
 
     public function store(Request $request)
@@ -34,12 +57,167 @@ class BuBudgetExcelController extends Controller
             'annee' => 'required|integer|min:2000|max:2100',
         ]);
 
-        $budget = BuBudgetExcel::firstOrCreate([
-            'bu_id' => $buId,
-            'annee' => (int) $request->annee,
-        ]);
+        $annee = (int) $request->annee;
+
+        $budget = BuBudgetExcel::firstOrCreate(
+            [
+                'bu_id' => $buId,
+                'annee' => $annee,
+            ],
+            [
+                'statut' => BuBudgetExcel::statutInitialPourAnnee($annee),
+            ]
+        );
+
+        $budget->syncStatutCalendaire();
 
         return redirect()->route('bu-budget.show', $budget);
+    }
+
+    public function valider(BuBudgetExcel $budget)
+    {
+        $this->assertBudgetBu($budget);
+
+        if (! auth()->user()->hasPermission('bu-budget.valider')) {
+            abort(403, 'Seul le DG (ou un profil autorisé) peut valider le budget.');
+        }
+
+        if ($budget->isValide()) {
+            return back()->withErrors(['error' => 'Ce budget est déjà validé.']);
+        }
+
+        if ($budget->isNonDebute()) {
+            return back()->withErrors(['error' => 'Ce budget n\'est pas encore débuté (année future). Attendez le démarrage de l\'année ou ouvrez-le lorsque l\'année est en cours.']);
+        }
+
+        if ($budget->revisions()->where('statut', BuBudgetRevision::STATUT_ACCEPTEE)->exists()) {
+            return back()->withErrors(['error' => 'Clôturez d\'abord la révision budgétaire en cours.']);
+        }
+
+        $budget->update([
+            'statut' => BuBudgetExcel::STATUT_VALIDE,
+            'valide_at' => now(),
+            'valide_par' => auth()->id(),
+        ]);
+
+        return redirect()->route('bu-budget.index')->with('success', 'Budget '.$budget->annee.' validé. Les modifications passeront désormais par une révision budgétaire.');
+    }
+
+    public function demanderRevision(Request $request, BuBudgetExcel $budget)
+    {
+        $this->assertBudgetBu($budget);
+
+        if (! auth()->user()->hasPermission('bu-budget.revision.demander')) {
+            abort(403, 'Seul le RAF (ou un profil autorisé) peut demander une révision.');
+        }
+
+        if (! $budget->isValide()) {
+            return back()->withErrors(['error' => 'Seuls les budgets validés nécessitent une révision budgétaire.']);
+        }
+
+        if ($budget->revisions()->whereIn('statut', [BuBudgetRevision::STATUT_DEMANDE, BuBudgetRevision::STATUT_ACCEPTEE])->exists()) {
+            return back()->withErrors(['error' => 'Une demande ou une révision est déjà en cours pour ce budget.']);
+        }
+
+        $data = $request->validate([
+            'motif' => 'nullable|string|max:2000',
+            'annee' => 'nullable|integer|min:2000|max:2100',
+        ]);
+
+        BuBudgetRevision::create([
+            'bu_budget_excel_id' => $budget->id,
+            'annee' => (int) ($data['annee'] ?? $budget->annee),
+            'statut' => BuBudgetRevision::STATUT_DEMANDE,
+            'motif' => $data['motif'] ?? null,
+            'demande_par' => auth()->id(),
+            'demande_at' => now(),
+        ]);
+
+        return redirect()->route('bu-budget.index')->with('success', 'Demande de révision budgétaire envoyée au DG.');
+    }
+
+    public function accepterRevision(Request $request, BuBudgetRevision $revision)
+    {
+        $budget = $revision->budget;
+        $this->assertBudgetBu($budget);
+
+        if (! auth()->user()->hasPermission('bu-budget.revision.decider')) {
+            abort(403, 'Seul le DG (ou un profil autorisé) peut accepter une révision.');
+        }
+
+        if (! $revision->isDemande()) {
+            return back()->withErrors(['error' => 'Cette demande n\'est plus en attente.']);
+        }
+
+        $data = $request->validate([
+            'commentaire_decision' => 'nullable|string|max:2000',
+        ]);
+
+        $revision->update([
+            'statut' => BuBudgetRevision::STATUT_ACCEPTEE,
+            'commentaire_decision' => $data['commentaire_decision'] ?? null,
+            'decide_par' => auth()->id(),
+            'decide_at' => now(),
+        ]);
+
+        return redirect()->route('bu-budget.index')->with('success', 'Révision acceptée. Les informations de l\'année '.$revision->annee.' sont disponibles dans la zone de révision pour modification.');
+    }
+
+    public function refuserRevision(Request $request, BuBudgetRevision $revision)
+    {
+        $budget = $revision->budget;
+        $this->assertBudgetBu($budget);
+
+        if (! auth()->user()->hasPermission('bu-budget.revision.decider')) {
+            abort(403, 'Seul le DG (ou un profil autorisé) peut refuser une révision.');
+        }
+
+        if (! $revision->isDemande()) {
+            return back()->withErrors(['error' => 'Cette demande n\'est plus en attente.']);
+        }
+
+        $data = $request->validate([
+            'commentaire_decision' => 'nullable|string|max:2000',
+        ]);
+
+        $revision->update([
+            'statut' => BuBudgetRevision::STATUT_REFUSEE,
+            'commentaire_decision' => $data['commentaire_decision'] ?? null,
+            'decide_par' => auth()->id(),
+            'decide_at' => now(),
+        ]);
+
+        return redirect()->route('bu-budget.index')->with('success', 'Demande de révision refusée.');
+    }
+
+    public function cloturerRevision(BuBudgetRevision $revision)
+    {
+        $budget = $revision->budget;
+        $this->assertBudgetBu($budget);
+
+        if (! auth()->user()->hasPermission('bu-budget.revision.cloturer')) {
+            abort(403, 'Vous n\'êtes pas autorisé à clôturer cette révision.');
+        }
+
+        if (! $revision->isAcceptee()) {
+            return back()->withErrors(['error' => 'Aucune révision ouverte à clôturer.']);
+        }
+
+        $revision->update([
+            'statut' => BuBudgetRevision::STATUT_APPLIQUEE,
+            'applique_at' => now(),
+        ]);
+
+        // Le budget reste validé : les prochaines mods nécessitent une nouvelle révision.
+        if ($budget->isEnCours()) {
+            $budget->update([
+                'statut' => BuBudgetExcel::STATUT_VALIDE,
+                'valide_at' => now(),
+                'valide_par' => auth()->id(),
+            ]);
+        }
+
+        return redirect()->route('bu-budget.index')->with('success', 'Révision clôturée. Le budget '.$budget->annee.' est de nouveau verrouillé (Validé).');
     }
 
     public function show(Request $request, BuBudgetExcel $budget)
@@ -52,6 +230,8 @@ class BuBudgetExcelController extends Controller
         if ((int) $budget->bu_id !== (int) $buId) {
             abort(404);
         }
+
+        $budget->syncStatutCalendaire();
 
         $tab = (string) $request->query('tab', 'hypotheses');
 
@@ -73,6 +253,8 @@ class BuBudgetExcelController extends Controller
         $typesTravaux = TypeTravaux::query()->orderBy('nom')->get(['id', 'nom']);
 
         $hypothesesRows = $rowsBySheet['hypotheses'] ?? collect();
+        $editable = $budget->isEditable();
+        $revisionAcceptee = $budget->revisionAcceptee;
 
         return view('bu-budget.show', compact(
             'budget',
@@ -81,20 +263,16 @@ class BuBudgetExcelController extends Controller
             'hypothesesRows',
             'calc',
             'seuilCommentaire',
-            'typesTravaux'
+            'typesTravaux',
+            'editable',
+            'revisionAcceptee'
         ));
     }
 
     public function saveSeuilCommentaire(Request $request, BuBudgetExcel $budget)
     {
-        $buId = session('selected_bu');
-        if (! $buId) {
-            return redirect()->route('select.bu')->withErrors(['error' => 'Veuillez sélectionner un bus avant d\'accéder à cette page.']);
-        }
-
-        if ((int) $budget->bu_id !== (int) $buId) {
-            abort(404);
-        }
+        $this->assertBudgetBu($budget);
+        $this->assertBudgetEditable($budget);
 
         $request->validate([
             'commentaire' => 'nullable|string|max:5000',
@@ -117,14 +295,8 @@ class BuBudgetExcelController extends Controller
 
     public function addRow(Request $request, BuBudgetExcel $budget)
     {
-        $buId = session('selected_bu');
-        if (! $buId) {
-            return redirect()->route('select.bu')->withErrors(['error' => 'Veuillez sélectionner un bus avant d\'accéder à cette page.']);
-        }
-
-        if ((int) $budget->bu_id !== (int) $buId) {
-            abort(404);
-        }
+        $this->assertBudgetBu($budget);
+        $this->assertBudgetEditable($budget);
 
         $sheet = (string) $request->sheet;
         $this->mergeParsedAmountDecimal($request);
@@ -167,14 +339,8 @@ class BuBudgetExcelController extends Controller
 
     public function updateRow(Request $request, BuBudgetExcel $budget, BuBudgetExcelRow $row)
     {
-        $buId = session('selected_bu');
-        if (! $buId) {
-            return redirect()->route('select.bu')->withErrors(['error' => 'Veuillez sélectionner un bus avant d\'accéder à cette page.']);
-        }
-
-        if ((int) $budget->bu_id !== (int) $buId) {
-            abort(404);
-        }
+        $this->assertBudgetBu($budget);
+        $this->assertBudgetEditable($budget);
 
         if ($row->bu_budget_excel_id !== $budget->id) {
             abort(404);
@@ -215,14 +381,8 @@ class BuBudgetExcelController extends Controller
 
     public function deleteRow(Request $request, BuBudgetExcel $budget, BuBudgetExcelRow $row)
     {
-        $buId = session('selected_bu');
-        if (! $buId) {
-            return redirect()->route('select.bu')->withErrors(['error' => 'Veuillez sélectionner un bus avant d\'accéder à cette page.']);
-        }
-
-        if ((int) $budget->bu_id !== (int) $buId) {
-            abort(404);
-        }
+        $this->assertBudgetBu($budget);
+        $this->assertBudgetEditable($budget);
 
         if ($row->bu_budget_excel_id !== $budget->id) {
             abort(404);
@@ -233,6 +393,25 @@ class BuBudgetExcelController extends Controller
         $row->delete();
 
         return redirect()->route('bu-budget.show', ['budget' => $budget->id, 'tab' => $tab])->with('success', 'Ligne supprimée.');
+    }
+
+    protected function assertBudgetBu(BuBudgetExcel $budget): void
+    {
+        $buId = session('selected_bu');
+        if (! $buId) {
+            redirect()->route('select.bu')->withErrors(['error' => 'Veuillez sélectionner un bus avant d\'accéder à cette page.'])->throwResponse();
+        }
+
+        if ((int) $budget->bu_id !== (int) $buId) {
+            abort(404);
+        }
+    }
+
+    protected function assertBudgetEditable(BuBudgetExcel $budget): void
+    {
+        if (! $budget->isEditable()) {
+            abort(403, 'Budget validé : toute modification doit passer par une révision budgétaire acceptée par le DG.');
+        }
     }
 
     /**

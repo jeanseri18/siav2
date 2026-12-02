@@ -145,6 +145,9 @@
             <td width="4%"></td>
             <td width="48%" valign="top" align="right">
                 <strong>{{ $nomClient }}</strong><br>
+                @if(filled($devi->description))
+                    {{ $devi->description }}<br>
+                @endif
                 @if($devi->client)
                     @if(filled($devi->client->adresse_localisation))
                         {{ $devi->client->adresse_localisation }}<br>

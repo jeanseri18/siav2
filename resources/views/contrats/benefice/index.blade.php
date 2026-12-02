@@ -46,9 +46,11 @@
                                         </td>
                                         <td>{{ $parent->created_at->format('d/m/Y H:i') }}</td>
                                         <td>
+                                            @if(auth()->user()->hasPermission('contrats.benefice.show') || auth()->user()->hasPermission('contrats.benefice.index'))
                                             <a href="{{ route('contrats.benefice.show', [$contrat, $parent]) }}" class="btn btn-sm btn-info">
                                                 <i class="fas fa-eye"></i> Détails
                                             </a>
+                                            @endif
                                         </td>
                                     </tr>
                                     @endforeach

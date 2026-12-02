@@ -21,16 +21,44 @@ class ApprovisionnementCaisse extends Model
         'reference_cheque',  // Référence du chèque (si paiement par chèque)
         'origine_fonds',    // Origine des fonds (si paiement en espèce)
     ];
-    
+
+    protected $casts = [
+        'date_appro' => 'date',
+        'montant' => 'decimal:2',
+    ];
+
     // Relation avec le BU
     public function bu()
     {
         return $this->belongsTo(BU::class, 'bus_id');
     }
-    
+
     // Relation avec la banque
     public function banque()
     {
         return $this->belongsTo(Banque::class);
+    }
+
+    public function libelleModePaiement(): string
+    {
+        return match ($this->mode_paiement) {
+            'cheque' => 'Chèque',
+            'espece' => 'Espèce',
+            default => (string) $this->mode_paiement,
+        };
+    }
+
+    public function detailsPaiement(): string
+    {
+        if ($this->mode_paiement === 'cheque') {
+            $parts = array_filter([
+                $this->reference_cheque ? 'N° '.$this->reference_cheque : null,
+                $this->banque?->nom,
+            ]);
+
+            return $parts !== [] ? implode(' — ', $parts) : '—';
+        }
+
+        return filled($this->origine_fonds) ? (string) $this->origine_fonds : '—';
     }
 }

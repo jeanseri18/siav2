@@ -81,11 +81,14 @@ class Reception extends Model
      */
     public static function generateNumeroReception()
     {
-        $lastReception = self::orderBy('id', 'desc')->first();
-        $lastNumber = $lastReception ? intval(substr($lastReception->numero_reception, -6)) : 0;
-        $newNumber = $lastNumber + 1;
-        
-        return 'REC-' . date('Y') . '-' . str_pad($newNumber, 6, '0', STR_PAD_LEFT);
+        $prefix = 'REC-'.date('Y').'-';
+        $last = self::withTrashed()
+            ->where('numero_reception', 'like', $prefix.'%')
+            ->orderByDesc('numero_reception')
+            ->value('numero_reception');
+        $lastNumber = $last ? (int) substr((string) $last, -6) : 0;
+
+        return $prefix.str_pad((string) ($lastNumber + 1), 6, '0', STR_PAD_LEFT);
     }
 
     /**

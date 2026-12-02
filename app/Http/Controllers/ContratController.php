@@ -121,7 +121,7 @@ class ContratController extends Controller
         $projets = Projet::all();
         $articles = Article::all();
         $typeTravaux=TypeTravaux::all();
-        $chefsChantier = User::where('role', 'chef_chantier')->get();
+        $chefsChantier = User::chefsChantier()->actifs()->orderBy('nom')->orderBy('prenom')->get();
         return view('contrats.create', compact('projet_id','clients','projets','articles','typeTravaux','chefsChantier'));
     }
 
@@ -134,15 +134,21 @@ class ContratController extends Controller
             'date_fin' => 'nullable|date',
             'type_travaux' => 'required',
             'taux_garantie' => 'required|numeric',
+            'coef_eloignement' => 'nullable|numeric|min:0|max:100',
             'client_id' => 'required|exists:client_fournisseurs,id',
             'chef_chantier_id' => 'nullable|exists:users,id',
-            'montant' => 'nullable|numeric',
             'statut' => 'nullable|in:non débuté,en cours,terminé,annulé',
             'projet_id' => 'nullable|exists:projets,id',
             'tva_18' => 'nullable|boolean',
             'retenue_decennale' => 'nullable|numeric|min:0|max:100',
             'avance_demarrage' => 'nullable|numeric|min:0',
         ]);
+
+        if (! User::peutEtreAffecte($request->filled('chef_chantier_id') ? (int) $request->chef_chantier_id : null)) {
+            return redirect()->back()
+                ->withInput()
+                ->withErrors(['chef_chantier_id' => 'Cet employé est inactif et ne peut pas être désigné chef de chantier.']);
+        }
 
         $lastReference = \App\Models\Reference::where('nom', 'Code contrat')
             ->latest('created_at')
@@ -170,9 +176,10 @@ class ContratController extends Controller
             'date_fin' => $request->date_fin,
             'type_travaux' => $request->type_travaux,
             'taux_garantie' => $request->taux_garantie,
+            'coef_eloignement' => $request->filled('coef_eloignement') ? $request->coef_eloignement : null,
             'client_id' => $request->client_id,
             'chef_chantier_id' => $request->chef_chantier_id,
-            'montant' => $request->montant,
+            'montant' => null,
             'statut' => $request->input('statut', 'non débuté'),
             'decompte' => $request->decompte ?? false,
             'tva_18' => $request->tva_18 ?? true,
@@ -213,7 +220,10 @@ class ContratController extends Controller
         $projets = Projet::all();
         $articles = Article::all();
         $typeTravaux=TypeTravaux::all();
-        $chefsChantier = User::where('role', 'chef_chantier')->get();
+        $chefsChantier = User::completerSiDejaAffecte(
+            User::chefsChantier()->actifs()->orderBy('nom')->orderBy('prenom')->get(),
+            $contrat->chef_chantier_id ? (int) $contrat->chef_chantier_id : null
+        );
         return view('contrats.edit', compact('contrat','clients','projets','articles','typeTravaux','chefsChantier'));
     }
 
@@ -227,16 +237,26 @@ class ContratController extends Controller
             'date_fin' => 'nullable|date',
             'type_travaux' => 'required',
             'taux_garantie' => 'required|numeric',
+            'coef_eloignement' => 'nullable|numeric|min:0|max:100',
             'client_id' => 'required',
             'chef_chantier_id' => 'nullable|exists:users,id',
-            'montant' => 'nullable|numeric',
             'statut' => 'required|in:non débuté,en cours,terminé,annulé',
             'tva_18' => 'nullable|boolean',
             'retenue_decennale' => 'nullable|numeric|min:0|max:100',
             'avance_demarrage' => 'nullable|numeric|min:0',
         ]);
         $contrat = Contrat::findOrFail($id);
-        $contrat->update($request->except(['projet_id_hidden']));
+        if (! User::peutEtreAffecte(
+            $request->filled('chef_chantier_id') ? (int) $request->chef_chantier_id : null,
+            $contrat->chef_chantier_id ? (int) $contrat->chef_chantier_id : null
+        )) {
+            return redirect()->back()
+                ->withInput()
+                ->withErrors(['chef_chantier_id' => 'Cet employé est inactif et ne peut pas être désigné chef de chantier.']);
+        }
+        $data = $request->except(['projet_id_hidden', 'montant']);
+        $data['coef_eloignement'] = $request->filled('coef_eloignement') ? $request->coef_eloignement : null;
+        $contrat->update($data);
         $contrat->projet?->syncDatesFromContrats();
 
         return redirect()->route('contrats.index')->with('success', 'Contrat mis à jour avec succès!');
@@ -298,6 +318,16 @@ class ContratController extends Controller
         $stats = $this->computeContratFinancialStats($contrat);
 
         return view('contrats.show', compact('contrat', 'clients', 'stats'));
+    }
+
+    /**
+     * Indicateurs financiers d'un contrat (mêmes clés que la fiche contrat).
+     *
+     * @return array<string, float>
+     */
+    public function financialStats(Contrat $contrat): array
+    {
+        return $this->computeContratFinancialStats($contrat);
     }
 
     /**

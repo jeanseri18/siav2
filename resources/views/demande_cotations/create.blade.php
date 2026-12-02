@@ -151,19 +151,43 @@
                                     </label>
                                     <select class="app-form-select @error('demande_achat_id') is-invalid @enderror" 
                                         id="demande_achat_id" name="demande_achat_id">
-                                        <option value="">-- Sélectionner une demande --</option>
-                                        @foreach($demandesAchat as $demande)
-                                            <option value="{{ $demande->id }}" {{ (string) old('demande_achat_id', request('demande_achat_id')) === (string) $demande->id ? 'selected' : '' }}>
-                                                {{ $demande->reference }} ({{ $demande->date_demande->format('d/m/Y') }})
+                                        <option value="">-- Sélectionner une DA validée disponible --</option>
+                                        @forelse($demandesAchat as $demande)
+                                            <option value="{{ $demande->id }}"
+                                                data-objet="{{ \App\Support\ObjetDemande::depuisDa($demande) }}"
+                                                {{ (string) old('demande_achat_id', request('demande_achat_id')) === (string) $demande->id ? 'selected' : '' }}>
+                                                {{ $demande->reference }}@if($demande->demandeApprovisionnement) — DAP {{ $demande->demandeApprovisionnement->reference }}@endif ({{ $demande->date_demande->format('d/m/Y') }})
                                             </option>
-                                        @endforeach
+                                        @empty
+                                            <option value="" disabled>Aucune DA validée disponible (déjà cotées ou non terminées)</option>
+                                        @endforelse
                                     </select>
                                     @error('demande_achat_id')
                                         <span class="invalid-feedback" role="alert">
                                             <strong>{{ $message }}</strong>
                                         </span>
                                     @enderror
-                                    <div class="app-form-text">Demande d'achat liée (optionnel)</div>
+                                    <div class="app-form-text">Uniquement les DA validées n’ayant pas encore servi à créer une DC</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="app-form-row">
+                            <div class="app-form-col">
+                                <div class="app-form-group">
+                                    <label for="objet_demande" class="app-form-label">
+                                        <i class="fas fa-tag me-2"></i>Objet de la demande <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="text" class="app-form-control @error('objet_demande') is-invalid @enderror"
+                                        id="objet_demande" name="objet_demande" maxlength="500" required
+                                        value="{{ old('objet_demande', $preselectObjetDemande ?? '') }}"
+                                        placeholder="Ex. : Achat matériels électriques">
+                                    @error('objet_demande')
+                                        <span class="invalid-feedback" role="alert">
+                                            <strong>{{ $message }}</strong>
+                                        </span>
+                                    @enderror
+                                    <div class="app-form-text">Hérité de la DA/DAP liée si renseigné ; sinon à saisir ici.</div>
                                 </div>
                             </div>
                         </div>
@@ -225,7 +249,7 @@
                         <div class="app-card mt-4">
                             <div class="app-card-header">
                                 <h3 class="app-card-title">
-                                    <i class="fas fa-box me-2"></i>Articles
+                                    <i class="fas fa-box me-2"></i>Articles & prestations
                                 </h3>
                                 <div class="app-card-actions">
                                     <button type="button" class="app-btn app-btn-success app-btn-sm" onclick="addArticle()">
@@ -235,10 +259,14 @@
                             </div>
                             
                             <div class="app-card-body app-table-responsive">
+                                <div class="app-alert app-alert-info mb-3">
+                                    Pour un fournisseur de prestation (ex. transport), laissez l’article vide (« Prestation / hors stock »)
+                                    et renseignez uniquement la désignation. Un BC distinct par fournisseur permet de séparer stock et hors stock.
+                                </div>
                                 <table class="app-table" id="articles_table">
                                     <thead>
                                         <tr>
-                                            <th style="width: 20%;">N° ou Ref Article</th>
+                                            <th style="width: 20%;">Article / Prestation</th>
                                             <th style="width: 30%;">Désignation <span class="text-danger">*</span></th>
                                             <th style="width: 15%;">Qté <span class="text-danger">*</span></th>
                                             <th style="width: 15%;">Unité <span class="text-danger">*</span></th>
@@ -250,7 +278,7 @@
                                         <tr>
                                             <td>
                                                 <select class="app-form-select article-select" name="article_id[]" onchange="fillArticleInfo(this)">
-                                                    <option value="">-- Sélectionner un article --</option>
+                                                    <option value="">— Prestation / hors stock —</option>
                                                     @foreach($articles as $article)
                                                         <option value="{{ $article->id }}" data-unite="{{ $article->unite_mesure }}" 
                                                             data-designation="{{ $article->nom }}" data-reference="{{ $article->reference }}">
@@ -262,7 +290,7 @@
                                             </td>
                                             <td>
                                                 <input type="text" class="app-form-control designation" 
-                                                    name="designation[]" required placeholder="Désignation...">
+                                                    name="designation[]" required placeholder="Ex. Transport voyages de gravier">
                                             </td>
                                             <td>
                                                 <input type="number" class="app-form-control" 
@@ -307,7 +335,7 @@
                     <tr>
                         <td>
                             <select class="app-form-select article-select" name="article_id[]" onchange="fillArticleInfo(this)">
-                                <option value="">-- Sélectionner un article --</option>
+                                <option value="">— Prestation / hors stock —</option>
                                 @foreach($articles as $article)
                                     <option value="{{ $article->id }}" data-unite="{{ $article->unite_mesure }}" 
                                         data-designation="{{ $article->nom }}" data-reference="{{ $article->reference }}">
@@ -319,7 +347,7 @@
                         </td>
                         <td>
                             <input type="text" class="app-form-control designation" 
-                                name="designation[]" required placeholder="Désignation...">
+                                name="designation[]" required placeholder="Ex. Transport voyages de gravier">
                         </td>
                         <td>
                             <input type="number" class="app-form-control" 
@@ -358,7 +386,8 @@ function fillArticleInfo(selectElement) {
         row.querySelector('.article-reference').value = reference || '';
     } else {
         row.querySelector('.designation').value = '';
-        row.querySelector('.unite-mesure').value = '';
+        row.querySelector('.designation').placeholder = 'Ex. Transport voyages de gravier';
+        row.querySelector('.unite-mesure').value = 'Forfait';
         row.querySelector('.article-reference').value = '';
     }
 }
@@ -460,9 +489,19 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     
     // Événement pour charger les articles d'une demande d'achat
-    document.getElementById('demande_achat_id').addEventListener('change', function() {
+    const daSelect = document.getElementById('demande_achat_id');
+    daSelect.addEventListener('change', function() {
+        const selected = this.options[this.selectedIndex];
+        const objetInput = document.getElementById('objet_demande');
+        const objetHerite = selected ? (selected.getAttribute('data-objet') || '') : '';
+        if (objetInput && objetHerite) {
+            objetInput.value = objetHerite;
+        }
         chargerArticlesDemandeAchat(this.value);
     });
+    if (daSelect.value) {
+        chargerArticlesDemandeAchat(daSelect.value);
+    }
 });
 
 // Support jQuery si disponible

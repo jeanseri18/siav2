@@ -17,10 +17,14 @@
                 <i class="fas fa-map-marker-alt me-2"></i>Liste des Secteurs
             </h2>
             <div class="app-card-actions">
+                @if(auth()->user()->hasPermission('secteurs.export.pdf'))
                 <x-export-pdf-button :route="route('liste.export.pdf', 'secteurs')" />
+                @endif
+                @if(auth()->user()->hasPermission('secteurs.create'))
                 <a href="{{ route('secteurs.create') }}" class="app-btn app-btn-primary app-btn-icon">
                     <i class="fas fa-plus"></i> Ajouter un secteur
                 </a>
+                @endif
             </div>
         </div>
 
@@ -94,6 +98,7 @@
                                         </a>
                                     </li>
                                     <li><hr class="dropdown-divider"></li>
+                                    @if(auth()->user()->hasPermission('secteurs.destroy'))
                                     <li>
                                         <form action="{{ route('secteurs.destroy', $secteur->id) }}" method="POST" class="delete-form">
                                             @csrf
@@ -103,6 +108,7 @@
                                             </button>
                                         </form>
                                     </li>
+                                    @endif
                                 </ul>
                             </div>
                         </td>

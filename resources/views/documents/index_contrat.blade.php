@@ -18,7 +18,7 @@
             </h2>
             @if(auth()->user()->hasPermission('documents.create'))
             <div class="app-card-actions">
-                <a href="{{ route('documents.create') }}" class="app-btn app-btn-primary app-btn-icon">
+                <a href="{{ route('documents.create', ['id_contrat' => session('contrat_id')]) }}" class="app-btn app-btn-primary app-btn-icon">
                     <i class="fas fa-plus"></i> Ajouter un document
                 </a>
             </div>
@@ -60,7 +60,7 @@
                             </div>
                         </td>
                         <td>
-                            <a href="{{ asset('storage/' . $document->chemin) }}" target="_blank" class="app-btn app-btn-outline-primary app-btn-sm app-btn-icon">
+                            <a href="{{ route('documents.download', $document) }}" download class="app-btn app-btn-outline-primary app-btn-sm app-btn-icon">
                                 <i class="fas fa-eye me-1"></i> Voir
                             </a>
                         </td>

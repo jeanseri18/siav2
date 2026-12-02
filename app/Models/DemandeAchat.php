@@ -16,7 +16,9 @@ class DemandeAchat extends Model
         'date_demande',
         'demande_approvisionnement_id',
         'description',
+        'objet_demande',
         'projet_id',
+        'projet_autre',
         'user_id',
         'priorite',
         'statut',
@@ -61,11 +63,33 @@ class DemandeAchat extends Model
     }
 
     /**
-     * Vrai si aucun bon de commande « actif » (tout statut sauf annulée) n’est lié à cette DA.
+     * DA encore disponible pour créer une demande de cotation :
+     * aucune DC non annulée / non rejetée déjà liée.
      */
-    public function peutAssocierNouveauBonCommande(): bool
+    public function peutAssocierNouvelleDemandeCotation(?int $exclureDemandeCotationId = null): bool
     {
-        return !$this->bonCommandes()
+        $query = $this->demandeCotations()
+            ->whereNotIn('statut', ['annulée', 'rejetée']);
+
+        if ($exclureDemandeCotationId) {
+            $query->where('id', '!=', $exclureDemandeCotationId);
+        }
+
+        return ! $query->exists();
+    }
+
+    /**
+     * Autorise un nouveau BC.
+     * - Via cotation : plusieurs BC possibles (1 BC / cotation, géré ailleurs).
+     * - Direct DA → BC : un seul BC actif.
+     */
+    public function peutAssocierNouveauBonCommande(?int $demandeCotationId = null): bool
+    {
+        if ($demandeCotationId) {
+            return true;
+        }
+
+        return ! $this->bonCommandes()
             ->where('statut', '!=', 'annulée')
             ->exists();
     }

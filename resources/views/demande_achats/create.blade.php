@@ -90,24 +90,12 @@
                                     </label>
                                     <select class="app-form-select @error('demande_approvisionnement_id') is-invalid @enderror" 
                                         id="demande_approvisionnement_id" name="demande_approvisionnement_id" onchange="loadDemandeApprovisionnement()">
-                                        <option value="">Sélectionner une demande approuvée</option>
+                                        <option value="">Sélectionner une demande d'approvisionnement terminée</option>
                                         @foreach($demandesApprovisionnement as $demande)
-                                            @php
-                                                $lignesData = $demande->lignes->map(function($ligne) {
-                                                    return [
-                                                        'article_id' => $ligne->article_id,
-                                                        'designation' => $ligne->article ? $ligne->article->nom : '',
-                                                        'reference' => $ligne->article ? $ligne->article->reference : '',
-                                                        'quantite' => $ligne->quantite_approuvee ?? $ligne->quantite_demandee,
-                                                        'unite_mesure' => $ligne->article && $ligne->article->uniteMesure ? $ligne->article->uniteMesure->ref : 'Unité'
-                                                    ];
-                                                });
-                                            @endphp
                                             <option value="{{ $demande->id }}"
                                                 @selected((int) old('demande_approvisionnement_id', $demandeApprovisionnementPreselectId ?? 0) === (int) $demande->id)
                                                 data-projet-id="{{ $demande->projet_id }}"
-                                                data-projet-nom="{{ $demande->projet ? $demande->projet->nom_projet : '' }}"
-                                                data-lignes='{{ json_encode($lignesData) }}'>
+                                                data-objet="{{ $demande->objet_demande }}">
                                                 {{ $demande->reference }} - {{ $demande->projet ? $demande->projet->nom_projet : 'Projet non défini' }}
                                             </option>
                                         @endforeach
@@ -125,11 +113,18 @@
                                     <label for="projet_id" class="app-form-label">
                                         <i class="fas fa-project-diagram me-2"></i>Projet
                                     </label>
-                                    <select class="app-form-select @error('projet_id') is-invalid @enderror" 
-                                        id="projet_id" name="projet_id">
+                                    @php
+                                        $projetChoisi = (string) old('projet_id', $preselectProjetId ?? '');
+                                        if ($projetChoisi === '' && old('projet_autre')) {
+                                            $projetChoisi = 'autre';
+                                        }
+                                    @endphp
+                                    <select class="app-form-select @error('projet_id') is-invalid @enderror"
+                                        id="projet_id" name="projet_id" onchange="toggleProjetAutreDa()">
                                         <option value="">Sélectionner un projet</option>
+                                        <option value="autre" @selected($projetChoisi === 'autre')>Hors projet / Autre</option>
                                         @foreach($projets as $projet)
-                                            <option value="{{ $projet->id }}" {{ old('projet_id') == $projet->id ? 'selected' : '' }}>
+                                            <option value="{{ $projet->id }}" @selected($projetChoisi === (string) $projet->id)>
                                                 {{ $projet->nom_projet }}
                                             </option>
                                         @endforeach
@@ -139,12 +134,39 @@
                                             <strong>{{ $message }}</strong>
                                         </span>
                                     @enderror
+                                    <div id="projet_autre_wrap" class="mt-2" style="{{ $projetChoisi === 'autre' ? '' : 'display:none;' }}">
+                                        <label for="projet_autre" class="app-form-label">Désignation hors projet <span class="text-danger">*</span></label>
+                                        <input type="text" class="app-form-control @error('projet_autre') is-invalid @enderror"
+                                            id="projet_autre" name="projet_autre" maxlength="255"
+                                            value="{{ old('projet_autre') }}"
+                                            placeholder="Ex. : Transport matériaux, Siège SIA">
+                                        @error('projet_autre')
+                                            <span class="invalid-feedback" role="alert"><strong>{{ $message }}</strong></span>
+                                        @enderror
+                                    </div>
+                                    <div class="app-form-text">Le projet n’est pas obligatoire : choisissez « Hors projet / Autre » si besoin.</div>
                                 </div>
                             </div>
                         </div>
                         
                         <div class="app-form-row">
-                            
+                            <div class="app-form-col">
+                                <div class="app-form-group">
+                                    <label for="objet_demande" class="app-form-label">
+                                        <i class="fas fa-tag me-2"></i>Objet de la demande <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="text" class="app-form-control @error('objet_demande') is-invalid @enderror"
+                                        id="objet_demande" name="objet_demande" maxlength="500" required
+                                        value="{{ old('objet_demande', $preselectObjetDemande ?? '') }}"
+                                        placeholder="Ex. : Achat matériels électriques">
+                                    @error('objet_demande')
+                                        <span class="invalid-feedback" role="alert">
+                                            <strong>{{ $message }}</strong>
+                                        </span>
+                                    @enderror
+                                    <div class="app-form-text">Hérité automatiquement si la DAP liée a un objet ; sinon à saisir ici.</div>
+                                </div>
+                            </div>
                             <div class="app-form-col">
                                 <div class="app-form-group">
                                     <label for="description" class="app-form-label">
@@ -164,15 +186,20 @@
                         <div class="app-card app-mt-4">
                             <div class="app-card-header">
                                 <h3 class="app-card-title">
-                                    <i class="fas fa-boxes me-2"></i>Articles
+                                    <i class="fas fa-boxes me-2"></i>Articles & prestations
                                 </h3>
                             </div>
                             
                             <div class="app-card-body app-table-responsive">
+                                <div class="app-alert app-alert-info mb-3">
+                                    Une demande peut être <strong>mixte</strong> : articles stock + prestations hors stock (ex. transport).
+                                    Pour une prestation, choisissez « Prestation / hors stock » et saisissez la désignation.
+                                    Ensuite, créez une cotation / BC par fournisseur (ex. carrière vs transporteur).
+                                </div>
                                 <table class="app-table display" id="articles_table">
                                     <thead>
                                         <tr>
-                                            <th>N° ou Réf Article</th>
+                                            <th>Article (stock) — optionnel</th>
                                             <th>Désignation <span class="text-danger">*</span></th>
                                             <th>Qté <span class="text-danger">*</span></th>
                                             <th>Unité</th>
@@ -181,13 +208,15 @@
                                         </tr>
                                     </thead>
                                     <tbody>
+                                        @forelse(($preselectLignes ?? []) as $ligne)
                                         <tr>
                                             <td>
                                                 <select class="app-form-select article-select" name="article_id[]" onchange="fillArticleInfo(this)">
-                                                    <option value="">Sélectionner un article</option>
+                                                    <option value="">— Prestation / hors stock —</option>
                                                     @foreach($articles as $article)
-                                                        <option value="{{ $article->id }}" 
-                                                            data-unite="{{ $article->uniteMesure ? $article->uniteMesure->ref : 'Unité' }}" 
+                                                        <option value="{{ $article->id }}"
+                                                            @selected((int) ($ligne['article_id'] ?? 0) === (int) $article->id)
+                                                            data-unite="{{ $article->uniteMesure ? $article->uniteMesure->ref : 'Unité' }}"
                                                             data-designation="{{ $article->nom }}"
                                                             data-reference="{{ $article->reference }}">
                                                             {{ $article->reference }} - {{ $article->nom }}
@@ -197,33 +226,68 @@
                                             </td>
                                             <td>
                                                 <div class="app-d-flex app-align-items-center app-gap-2">
-                                                    <div class="item-icon">
-                                                        <i class="fas fa-box text-primary"></i>
-                                                    </div>
-                                                    <input type="text" class="app-form-control designation" 
-                                                        name="designation[]" required style="border: none; background: transparent;">
+                                                    <div class="item-icon"><i class="fas {{ empty($ligne['article_id']) ? 'fa-truck text-warning' : 'fa-box text-primary' }}"></i></div>
+                                                    <input type="text" class="app-form-control designation" name="designation[]" required value="{{ $ligne['designation'] }}" style="border: none; background: transparent;" placeholder="Ex. Transport voyages de gravier">
                                                 </div>
                                             </td>
                                             <td>
-                                                <input type="number" class="app-form-control" 
-                                                    name="quantite[]" min="1" value="1" required style="width: 80px;">
+                                                <input type="number" class="app-form-control" name="quantite[]" min="1" value="{{ $ligne['quantite'] }}" required style="width: 80px;">
+                                            </td>
+                                            <td>
+                                                <span class="app-badge app-badge-info unite-mesure">{{ $ligne['unite_mesure'] }}</span>
+                                                <input type="hidden" class="unite-mesure-input" name="unite_mesure[]" value="{{ $ligne['unite_mesure'] }}">
+                                            </td>
+                                            <td>
+                                                <input type="text" class="app-form-control" name="specifications[]" placeholder="Spécifications...">
+                                                <input type="hidden" name="prix_estime[]" value="0">
+                                                <input type="hidden" name="commentaire[]" value="">
+                                            </td>
+                                            <td>
+                                                <button type="button" class="app-btn app-btn-danger app-btn-sm app-btn-icon" onclick="removeLine(this)">
+                                                    <i class="fas fa-trash"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        @empty
+                                        <tr>
+                                            <td>
+                                                <select class="app-form-select article-select" name="article_id[]" onchange="fillArticleInfo(this)">
+                                                    <option value="">— Prestation / hors stock —</option>
+                                                    @foreach($articles as $article)
+                                                        <option value="{{ $article->id }}"
+                                                            data-unite="{{ $article->uniteMesure ? $article->uniteMesure->ref : 'Unité' }}"
+                                                            data-designation="{{ $article->nom }}"
+                                                            data-reference="{{ $article->reference }}">
+                                                            {{ $article->reference }} - {{ $article->nom }}
+                                                        </option>
+                                                    @endforeach
+                                                </select>
+                                            </td>
+                                            <td>
+                                                <div class="app-d-flex app-align-items-center app-gap-2">
+                                                    <div class="item-icon"><i class="fas fa-truck text-warning"></i></div>
+                                                    <input type="text" class="app-form-control designation" name="designation[]" required style="border: none; background: transparent;" placeholder="Ex. Transport voyages de gravier">
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <input type="number" class="app-form-control" name="quantite[]" min="1" value="1" required style="width: 80px;">
                                             </td>
                                             <td>
                                                 <span class="app-badge app-badge-info unite-mesure">Unité</span>
                                                 <input type="hidden" class="unite-mesure-input" name="unite_mesure[]" value="Unité">
                                             </td>
                                             <td>
-                            <input type="text" class="app-form-control" 
-                                name="specifications[]" placeholder="Spécifications...">
-                            <input type="hidden" name="prix_estime[]" value="0">
-                            <input type="hidden" name="commentaire[]" value="">
-                        </td>
-                        <td>
-                            <button type="button" class="app-btn app-btn-danger app-btn-sm app-btn-icon" onclick="removeLine(this)">
-                                <i class="fas fa-trash"></i>
-                            </button>
-                        </td>
+                                                <input type="text" class="app-form-control" name="specifications[]" placeholder="Spécifications...">
+                                                <input type="hidden" name="prix_estime[]" value="0">
+                                                <input type="hidden" name="commentaire[]" value="">
+                                            </td>
+                                            <td>
+                                                <button type="button" class="app-btn app-btn-danger app-btn-sm app-btn-icon" onclick="removeLine(this)">
+                                                    <i class="fas fa-trash"></i>
+                                                </button>
+                                            </td>
                                         </tr>
+                                        @endforelse
                                     </tbody>
                                 </table>
                             </div>
@@ -252,7 +316,7 @@
     <tr>
         <td>
             <select class="app-form-select article-select" name="article_id[]" onchange="fillArticleInfo(this)">
-                <option value="">Sélectionner un article</option>
+                <option value="">— Prestation / hors stock —</option>
                 @foreach($articles as $article)
                     <option value="{{ $article->id }}" 
                         data-unite="{{ $article->uniteMesure ? $article->uniteMesure->ref : 'Unité' }}" 
@@ -266,10 +330,10 @@
         <td>
             <div class="app-d-flex app-align-items-center app-gap-2">
                 <div class="item-icon">
-                    <i class="fas fa-box text-primary"></i>
+                    <i class="fas fa-truck text-warning"></i>
                 </div>
                 <input type="text" class="app-form-control designation" 
-                    name="designation[]" required style="border: none; background: transparent;">
+                    name="designation[]" required style="border: none; background: transparent;" placeholder="Ex. Transport voyages de gravier">
             </div>
         </td>
         <td>
@@ -341,37 +405,51 @@
 
 @push('scripts')
 <script>
-// Charger les données d'une demande d'approvisionnement
+const lignesParDemande = @json($lignesParDemande ?? []);
+
+document.addEventListener('DOMContentLoaded', function () {
+    const select = document.getElementById('demande_approvisionnement_id');
+    if (select && select.value && document.querySelectorAll('#articles_table tbody tr').length === 0) {
+        loadDemandeApprovisionnement();
+    }
+});
+
+function lignesDeDemande(id) {
+    if (!id || !lignesParDemande) {
+        return [];
+    }
+    return lignesParDemande[id] || lignesParDemande[String(id)] || [];
+}
+
 function loadDemandeApprovisionnement() {
     const select = document.getElementById('demande_approvisionnement_id');
     const selectedOption = select.options[select.selectedIndex];
-    
+
     if (selectedOption.value) {
-        // Charger le projet
         const projetId = selectedOption.getAttribute('data-projet-id');
         const projetSelect = document.getElementById('projet_id');
         if (projetId && projetSelect) {
             projetSelect.value = projetId;
         }
-        
-        // Charger les lignes d'articles
-        const lignesData = JSON.parse(selectedOption.getAttribute('data-lignes') || '[]');
+
+        const objetInput = document.getElementById('objet_demande');
+        const objetHerite = selectedOption.getAttribute('data-objet') || '';
+        if (objetInput && objetHerite) {
+            objetInput.value = objetHerite;
+        }
+
+        const lignesData = lignesDeDemande(selectedOption.value);
         const tbody = document.querySelector('#articles_table tbody');
-        
-        // Vider le tableau actuel
         tbody.innerHTML = '';
-        
-        // Ajouter les lignes de la demande d'approvisionnement
-        lignesData.forEach(ligne => {
+
+        lignesData.forEach(function (ligne) {
             addArticleFromDemande(ligne);
         });
-        
-        // Si aucune ligne, ajouter une ligne vide
+
         if (lignesData.length === 0) {
             addArticle();
         }
     } else {
-        // Réinitialiser le formulaire
         document.getElementById('projet_id').value = '';
         const tbody = document.querySelector('#articles_table tbody');
         tbody.innerHTML = '';
@@ -396,7 +474,7 @@ function addArticleFromDemande(ligneData) {
     }
     
     const quantite = clone.querySelector('input[name="quantite[]"]');
-    if (ligneData.quantite) {
+    if (ligneData.quantite !== undefined && ligneData.quantite !== null && ligneData.quantite !== '') {
         quantite.value = ligneData.quantite;
     }
     
@@ -410,27 +488,42 @@ function addArticleFromDemande(ligneData) {
     document.querySelector('#articles_table tbody').appendChild(clone);
 }
 
+function toggleProjetAutreDa() {
+    const sel = document.getElementById('projet_id');
+    const wrap = document.getElementById('projet_autre_wrap');
+    const input = document.getElementById('projet_autre');
+    const autre = sel && sel.value === 'autre';
+    if (wrap) wrap.style.display = autre ? '' : 'none';
+    if (input) {
+        input.required = !!autre;
+        if (!autre) input.value = '';
+    }
+}
+
 // Remplir automatiquement les informations d'un article
 function fillArticleInfo(selectElement) {
     const selectedOption = selectElement.options[selectElement.selectedIndex];
     const designation = selectedOption.getAttribute('data-designation');
     const unite = selectedOption.getAttribute('data-unite');
-    const reference = selectedOption.getAttribute('data-reference');
     const row = selectElement.closest('tr');
-    
-    if (designation) {
-        row.querySelector('.designation').value = designation;
-    }
-    
-    if (unite) {
-        const uniteBadge = row.querySelector('.unite-mesure');
-        const uniteInput = row.querySelector('.unite-mesure-input');
-        if (uniteBadge) {
-            uniteBadge.textContent = unite;
+    const icon = row.querySelector('.item-icon i');
+    const designationInput = row.querySelector('.designation');
+    const uniteBadge = row.querySelector('.unite-mesure');
+    const uniteInput = row.querySelector('.unite-mesure-input');
+
+    if (selectedOption.value) {
+        if (designation) designationInput.value = designation;
+        if (unite) {
+            if (uniteBadge) uniteBadge.textContent = unite;
+            if (uniteInput) uniteInput.value = unite;
         }
-        if (uniteInput) {
-            uniteInput.value = unite;
-        }
+        if (icon) { icon.className = 'fas fa-box text-primary'; }
+    } else {
+        designationInput.value = '';
+        designationInput.placeholder = 'Ex. Transport voyages de gravier';
+        if (uniteBadge) uniteBadge.textContent = 'Forfait';
+        if (uniteInput) uniteInput.value = 'Forfait';
+        if (icon) { icon.className = 'fas fa-truck text-warning'; }
     }
 }
 

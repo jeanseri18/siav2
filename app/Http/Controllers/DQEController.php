@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Bpu;
+use App\Models\BpuContratWorkflow;
 use App\Models\Contrat;
 use App\Models\DQE;
 use App\Models\DQELigne;
@@ -11,6 +12,7 @@ use App\Models\Rubrique;
 use App\Models\Categorie;
 use App\Models\SousCategorie;
 use App\Models\SousCategorieRubrique;
+use App\Support\BpuWorkflowGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -33,8 +35,15 @@ public function index()
     
     $contrat = Contrat::findOrFail($contratId);
     $dqes = DQE::where('contrat_id', $contratId)
+               ->withCount([
+                   'debourseSecParents as has_ds' => fn ($q) => $q->where('type', \App\Models\DebourseSecParent::TYPE_PREVISIONNEL),
+                   'fraisChantierParents as has_fc' => fn ($q) => $q->where('type', \App\Models\FraisChantierParent::TYPE_PREVISIONNEL),
+                   'fraisGenerauxParents as has_fg' => fn ($q) => $q->where('type', \App\Models\FraisGenerauxParent::TYPE_PREVISIONNEL),
+                   'debourseChantierParents as has_dc',
+               ])
                ->orderBy('created_at', 'desc')
                ->get();
+    $dqes->each(fn ($dqe) => $dqe->setRelation('contrat', $contrat));
     
     // Récupérer le DQE ID depuis la session s'il existe
     $dqeId = session('dqe_id');
@@ -54,8 +63,10 @@ public function index()
     }
     
     $categories = $categories->get();
+    $bpuWorkflow = BpuContratWorkflow::forContrat((int) $contratId);
+    $bpuDisponiblePourDqe = $bpuWorkflow->disponiblePourDqe();
     
-    return view('dqe.index', compact('contrat', 'dqes', 'categories'));
+    return view('dqe.index', compact('contrat', 'dqes', 'categories', 'bpuWorkflow', 'bpuDisponiblePourDqe'));
 }
 
     /**
@@ -122,9 +133,12 @@ public function index()
             ->withErrors(['error' => 'Aucun contrat sélectionné. Veuillez d\'abord choisir un contrat.']);
     }
     
+    $contrat = Contrat::findOrFail($contratId);
+
     $request->validate([
         'reference' => 'nullable|string|max:255',
         'notes' => 'nullable|string',
+        'coef_eloignement' => 'nullable|numeric|min:0|max:100',
     ]);
 
 
@@ -141,10 +155,16 @@ $request->merge([
 'reference' => $newReference,
 ]);
     // Créer le DQE
+    $coefDqe = null;
+    if ($contrat->coef_eloignement === null && $request->filled('coef_eloignement')) {
+        $coefDqe = $request->coef_eloignement;
+    }
+
     $dqe = DQE::create([
         'contrat_id' => $contratId,
         'reference' => $request->reference,
         'notes' => $request->notes,
+        'coef_eloignement' => $coefDqe,
         'statut' => 'brouillon',
     ]);
 
@@ -374,13 +394,39 @@ $request->merge([
     }
 
     /**
+     * Coefficient d'éloignement propre au DQE, utilisé seulement si le contrat n'en a pas.
+     */
+    public function updateCoefEloignement(Request $request, $id)
+    {
+        $dqe = DQE::with('contrat')->findOrFail($id);
+
+        if ($dqe->coefEloignementDefiniAuContrat()) {
+            return redirect()->back()->with('error', 'Le coefficient d\'éloignement est déjà défini sur le contrat.');
+        }
+
+        $request->validate([
+            'coef_eloignement' => 'nullable|numeric|min:0|max:100',
+        ]);
+
+        $dqe->update([
+            'coef_eloignement' => $request->filled('coef_eloignement') ? $request->coef_eloignement : null,
+        ]);
+
+        return redirect()->back()->with('success', 'Coefficient d\'éloignement du DQE enregistré.');
+    }
+
+    /**
      * Supprimer un DQE
      */
     public function destroy($id)
     {
         $dqe = DQE::findOrFail($id);
-        $contratId = $dqe->contrat_id;
-        
+
+        if ($dqe->hasGeneratedDocuments()) {
+            return redirect()->route('dqe.index')
+                ->withErrors(['error' => 'Impossible de supprimer ce DQE : des documents générés existent encore (DS/FC/FG/DC).']);
+        }
+
         $dqe->delete();
 
         return redirect()->route('dqe.index')
@@ -480,7 +526,7 @@ $request->merge([
         
         $request->validate([
             'bpu_id' => 'required|exists:bpus,id',
-            'quantite' => 'required|numeric|min:0.01',
+            'quantite' => 'required|numeric|min:0',
         ]);
 
         $bpu = Bpu::findOrFail($request->bpu_id);
@@ -513,7 +559,7 @@ $request->merge([
         $request->validate([
             'bpus' => 'required|array|min:1',
             'bpus.*.bpu_id' => 'required|exists:bpus,id',
-            'bpus.*.quantite' => 'required|numeric|min:0.01',
+            'bpus.*.quantite' => 'required|numeric|min:0',
         ]);
 
         $lignesAjoutees = 0;
@@ -550,7 +596,7 @@ $request->merge([
         $ligne = DQELigne::findOrFail($ligneId);
         
         $request->validate([
-            'quantite' => 'nullable|numeric|min:0.01',
+            'quantite' => 'nullable|numeric|min:0',
             'designation' => 'nullable|string|max:500',
         ]);
 
@@ -617,6 +663,15 @@ $request->merge([
     {
         try {
             $contrat = Contrat::findOrFail($contratId);
+            $wf = BpuContratWorkflow::forContrat((int) $contratId);
+
+            if (! $wf->disponiblePourDqe()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Le BPU du contrat doit d\'abord être validé par le DG avant d\'être monté sur un DQE (statut actuel : '.$wf->statut_label.').',
+                    'lignes' => [],
+                ], 403);
+            }
             
             // Récupérer toutes les lignes BPU du contrat avec leurs rubriques et catégories
             $lignesBPU = \App\Models\Bpu::with(['rubrique.sousCategorie.categorie'])
@@ -675,6 +730,7 @@ $request->merge([
     {
         try {
             $contrat = Contrat::findOrFail($contratId);
+            BpuWorkflowGuard::assertDisponiblePourDqe((int) $contratId);
             
             // Récupérer les BPU sélectionnés
             $bpuIds = $request->input('bpu_ids', []);
@@ -728,6 +784,11 @@ $request->merge([
                 'message' => "DQE généré avec succès avec {$lignesCreees} ligne(s)"
             ]);
             
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], $e->getStatusCode() ?: 403);
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
@@ -749,6 +810,7 @@ $request->merge([
             ]);
 
             $dqe = DQE::findOrFail($dqeId);
+            BpuWorkflowGuard::assertDisponiblePourDqe((int) $dqe->contrat_id);
             $lignesBPUIds = $request->input('lignes_bpu_ids');
             $rubriqueId = $request->input('rubrique_id');
             
@@ -808,6 +870,11 @@ $request->merge([
                     : "Aucune nouvelle ligne créée (lignes déjà existantes)"
             ]);
 
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], $e->getStatusCode() ?: 403);
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,

@@ -17,6 +17,18 @@ class DQELigne extends Model
         'frais_chantier', 'frais_generaux', 'benefice'
     ];
 
+    protected $casts = [
+        'quantite' => 'decimal:6',
+        'pu_ht' => 'decimal:6',
+        'montant_ht' => 'decimal:6',
+        'materiaux' => 'decimal:6',
+        'mo' => 'decimal:6',
+        'materiel' => 'decimal:6',
+        'frais_chantier' => 'decimal:6',
+        'frais_generaux' => 'decimal:6',
+        'benefice' => 'decimal:6',
+    ];
+
     /**
      * Relation avec le DQE
      */

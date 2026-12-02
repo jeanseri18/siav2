@@ -11,130 +11,231 @@
 
 @section('content')
 
-<div class=" app-fade-in" id="printable-content">
+<style>
+    tr[id^="fournisseur-"]:target {
+        outline: 2px solid #0d6efd;
+        background: #e7f1ff;
+    }
+</style>
+
+@php
+    $statutClass = '';
+    $statutIcon = '';
+    switch(true) {
+        case $demandeCotation->estOuverteAuTraitement():
+            $statutClass = 'warning';
+            $statutIcon = 'spinner';
+            break;
+        case $demandeCotation->estApprouvee():
+            $statutClass = 'info';
+            $statutIcon = 'check-double';
+            break;
+        case $demandeCotation->statut === 'terminée':
+            $statutClass = 'success';
+            $statutIcon = 'check-circle';
+            break;
+        case in_array($demandeCotation->statut, ['annulée', 'rejetée'], true):
+            $statutClass = 'danger';
+            $statutIcon = 'ban';
+            break;
+        default:
+            $statutClass = 'secondary';
+            $statutIcon = 'question-circle';
+    }
+    $estExpiree = $demandeCotation->estExpiree();
+    $nbSansReponse = $demandeCotation->fournisseurs->where('repondu', false)->count();
+    $isExpired = $estExpiree;
+    $isNearExpiry = ! $isExpired
+        && $demandeCotation->date_expiration
+        && $demandeCotation->date_expiration->copy()->startOfDay()->lte(now()->startOfDay()->addDays(3));
+@endphp
+
+<div class="container-fluid app-fade-in" id="printable-content">
     <x-stock-flux-nav module="cotation" context="show" />
+    <div class="app-card" style="background: var(--primary); color: var(--white); margin-bottom: var(--spacing-lg);">
+        <div class="app-card-body">
+            <h2 class="app-fw-bold app-mb-3">Détails de la Demande de Cotation</h2>
+            <div class="app-d-flex app-gap-3 flex-wrap">
+                <a href="{{ route('demande-cotations.index') }}" class="app-btn"
+                   style="background: var(--primary-light); color: var(--white); width: 200px;">
+                    <i class="fas fa-arrow-left me-2"></i>Retour à la liste
+                </a>
+                <a href="javascript:window.print()" class="app-btn"
+                   style="background: var(--primary-light); color: var(--white); width: 200px;">
+                    <i class="fas fa-print me-2"></i>Imprimer
+                </a>
+            </div>
+        </div>
+    </div>
+
     <div class="row">
         <!-- Informations principales -->
         <div class="col-md-8">
-            <!-- En-tête de la demande -->
-            <div class="app-card app-hover-shadow">
-                <div class="app-card-header">
-                    <h2 class="app-card-title">
-                        <i class="fas fa-file-invoice me-2"></i>DEMANDE DE COTATION
-                    </h2>
-                    <div class="app-card-actions">
-                        @php
-                            $statutClass = '';
-                            $statutIcon = '';
-                            switch($demandeCotation->statut) {
-                                case 'en cours':
-                                    $statutClass = 'warning';
-                                    $statutIcon = 'spinner';
-                                    break;
-                                case 'validée':
-                                    $statutClass = 'info';
-                                    $statutIcon = 'check-double';
-                                    break;
-                                case 'terminée':
-                                    $statutClass = 'success';
-                                    $statutIcon = 'check-circle';
-                                    break;
-                                case 'annulée':
-                                    $statutClass = 'danger';
-                                    $statutIcon = 'ban';
-                                    break;
-                                default:
-                                    $statutClass = 'secondary';
-                                    $statutIcon = 'question-circle';
-                            }
-                        @endphp
-                        <span class="app-badge app-badge-{{ $statutClass }} app-badge-pill app-badge-lg">
-                            <i class="fas fa-{{ $statutIcon }} me-1"></i> {{ ucfirst($demandeCotation->statut) }}
-                        </span>
+            @if(session('error'))
+            <div class="app-alert app-alert-danger mb-3">
+                <div class="app-alert-icon"><i class="fas fa-exclamation-triangle"></i></div>
+                <div class="app-alert-content"><div class="app-alert-text">{{ session('error') }}</div></div>
+            </div>
+            @endif
+            @if($errors->any())
+            <div class="app-alert app-alert-danger mb-3">
+                <div class="app-alert-icon"><i class="fas fa-exclamation-triangle"></i></div>
+                <div class="app-alert-content">
+                    <div class="app-alert-text">
+                        <strong>Enregistrement impossible :</strong>
+                        <ul class="mb-0 mt-1">
+                            @foreach($errors->all() as $erreur)
+                                <li>{{ $erreur }}</li>
+                            @endforeach
+                        </ul>
                     </div>
                 </div>
-                
+            </div>
+            @endif
+            @if(session('success'))
+            <div class="app-alert app-alert-success mb-3">
+                <div class="app-alert-icon"><i class="fas fa-check-circle"></i></div>
+                <div class="app-alert-content"><div class="app-alert-text">{{ session('success') }}</div></div>
+            </div>
+            @endif
+            @if($demandeCotation->estOuverteAuTraitement() && $estExpiree)
+            <div class="app-alert app-alert-warning mb-3">
+                <div class="app-alert-icon"><i class="fas fa-calendar-times"></i></div>
+                <div class="app-alert-content">
+                    <div class="app-alert-text">
+                        Date d’expiration dépassée. Cela n’empêche pas de traiter la demande :
+                        prolongez la date via <strong>Modifier</strong>, enregistrez les réponses fournisseurs
+                        (<strong>Enregistrer réponse</strong>), puis retenez un fournisseur avant d’approuver.
+                        @if($demandeCotation->estMixte())
+                            Cette demande mélange matériaux et transport : retenez un fournisseur pour chaque rôle.
+                        @endif
+                    </div>
+                </div>
+            </div>
+            @endif
+            @if($demandeCotation->estOuverteAuTraitement() && $nbSansReponse > 0)
+            <div class="app-alert app-alert-info mb-3">
+                <div class="app-alert-icon"><i class="fas fa-reply"></i></div>
+                <div class="app-alert-content">
+                    <div class="app-alert-text">
+                        {{ $nbSansReponse }} fournisseur(s) encore à <strong>Répondu = Non</strong>.
+                        Tant qu’aucune réponse n’est enregistrée, le bouton <strong>Retenir</strong> n’apparaît pas.
+                        Ce n’est pas un refus automatique : il faut cliquer sur <strong>Enregistrer réponse</strong>.
+                    </div>
+                </div>
+            </div>
+            @endif
+
+            <div class="app-card app-hover-shadow">
                 <div class="app-card-body">
-                    <div class="text-center mb-4">
-                        <h3 class="app-fw-bold">{{ $demandeCotation->reference }}</h3>
-                    </div>
-                    
-                    <div class="app-form-row">
-                        <div class="app-form-col-6">
-                            <div class="app-form-group">
-                                <label class="app-form-label">
-                                    <i class="fas fa-hashtag me-2"></i>Référence
-                                </label>
-                                <div class="app-form-control bg-light">
-                                    {{ $demandeCotation->reference }}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="app-form-col-6">
-                            <div class="app-form-group">
-                                <label class="app-form-label">
-                                    <i class="fas fa-calendar me-2"></i>Date de la demande
-                                </label>
-                                <div class="app-form-control bg-light">
-                                    {{ $demandeCotation->date_demande->format('d/m/Y') }}
-                                </div>
-                            </div>
+                    <div class="row">
+                        <div class="col-md-12 app-text-center app-mb-4">
+                            <h3 class="app-fw-bold">DEMANDE DE COTATION</h3>
+                            <h4 class="app-fw-medium">{{ $demandeCotation->reference }}</h4>
+                            <span class="app-badge app-badge-{{ $statutClass }} app-badge-pill app-badge-lg">
+                                <i class="fas fa-{{ $statutIcon }} me-1"></i> {{ $demandeCotation->libelleStatut() }}
+                            </span>
                         </div>
                     </div>
-                    
-                    <div class="app-form-row">
-                        <div class="app-form-col-6">
-                            <div class="app-form-group">
-                                <label class="app-form-label">
-                                    <i class="fas fa-calendar-times me-2"></i>Date d'expiration
-                                </label>
-                                <div class="app-form-control bg-light">
-                                    @php
-                                        $isExpired = $demandeCotation->date_expiration->isPast();
-                                        $isNearExpiry = $demandeCotation->date_expiration->diffInDays(now()) <= 3;
-                                    @endphp
-                                    <span class="app-badge app-badge-{{ $isExpired ? 'danger' : ($isNearExpiry ? 'warning' : 'light') }}">
-                                        {{ $demandeCotation->date_expiration->format('d/m/Y') }}
-                                    </span>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="app-card app-mb-4">
+                                <div class="app-card-header">
+                                    <h3 class="app-card-title">
+                                        <i class="fas fa-info-circle me-2"></i>Informations Générales
+                                    </h3>
+                                </div>
+                                <div class="app-card-body app-table-responsive">
+                                    <table class="app-table">
+                                        <tr>
+                                            <th style="width: 40%;">Référence</th>
+                                            <td>{{ $demandeCotation->reference }}</td>
+                                        </tr>
+                                        <tr>
+                                            <th>Date de la demande</th>
+                                            <td>{{ $demandeCotation->date_demande->format('d/m/Y') }}</td>
+                                        </tr>
+                                        <tr>
+                                            <th>Date d'expiration</th>
+                                            <td>
+                                                <span class="app-badge app-badge-{{ $isExpired ? 'danger' : ($isNearExpiry ? 'warning' : 'light') }}">
+                                                    {{ $demandeCotation->date_expiration->format('d/m/Y') }}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <th>Objet de la demande</th>
+                                            <td>{{ \App\Support\ObjetDemande::depuisDc($demandeCotation) ?: '—' }}</td>
+                                        </tr>
+                                        <tr>
+                                            <th>Demande d'achat liée</th>
+                                            <td>
+                                                @if($demandeCotation->demandeAchat)
+                                                    <a href="{{ route('demande-achats.show', $demandeCotation->demandeAchat) }}" class="text-decoration-none">
+                                                        {{ $demandeCotation->demandeAchat->reference }}
+                                                    </a>
+                                                @else
+                                                    —
+                                                @endif
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <th>Créé par</th>
+                                            <td>{{ $demandeCotation->user ? $demandeCotation->user->nom : 'N/A' }}</td>
+                                        </tr>
+                                        <tr>
+                                            <th>Créé le</th>
+                                            <td>{{ $demandeCotation->created_at->format('d/m/Y H:i') }}</td>
+                                        </tr>
+                                    </table>
                                 </div>
                             </div>
                         </div>
-                        <div class="app-form-col-6">
-                            <div class="app-form-group">
-                                <label class="app-form-label">
-                                    <i class="fas fa-user me-2"></i>Créé par
-                                </label>
-                                <div class="app-form-control bg-light">
-                                    {{ $demandeCotation->user ? $demandeCotation->user->nom : 'N/A' }}
+                        <div class="col-md-6">
+                            <div class="app-card app-mb-4">
+                                <div class="app-card-header">
+                                    <h3 class="app-card-title">
+                                        <i class="fas fa-user-check me-2"></i>Validation et Suivi
+                                    </h3>
                                 </div>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <div class="app-form-row">
-                        <div class="app-form-col-6">
-                            <div class="app-form-group">
-                                <label class="app-form-label">
-                                    <i class="fas fa-shopping-cart me-2"></i>Demande d'achat liée
-                                </label>
-                                <div class="app-form-control bg-light">
-                                    @if($demandeCotation->demandeAchat)
-                                        <a href="{{ route('demande-achats.show', $demandeCotation->demandeAchat) }}" class="text-decoration-none">
-                                            {{ $demandeCotation->demandeAchat->reference }}
-                                        </a>
-                                    @else
-                                        <span class="app-badge app-badge-light">N/A</span>
-                                    @endif
-                                </div>
-                            </div>
-                        </div>
-                        <div class="app-form-col-6">
-                            <div class="app-form-group">
-                                <label class="app-form-label">
-                                    <i class="fas fa-calendar-plus me-2"></i>Créé le
-                                </label>
-                                <div class="app-form-control bg-light">
-                                    {{ $demandeCotation->created_at->format('d/m/Y H:i') }}
+                                <div class="app-card-body app-table-responsive">
+                                    <table class="app-table">
+                                        <tr>
+                                            <th style="width: 40%;">Statut</th>
+                                            <td>
+                                                <span class="app-badge app-badge-{{ $statutClass }} app-badge-pill">
+                                                    <i class="fas fa-{{ $statutIcon }} me-1"></i> {{ $demandeCotation->libelleStatut() }}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <th>Approuvé par</th>
+                                            <td>
+                                                @if($demandeCotation->approuvePar)
+                                                    {{ $demandeCotation->approuvePar->nom_complet }}
+                                                    @if($demandeCotation->approuve_le)
+                                                        <small class="text-muted">— {{ $demandeCotation->approuve_le->format('d/m/Y H:i') }}</small>
+                                                    @endif
+                                                @else
+                                                    —
+                                                @endif
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <th>Validé par</th>
+                                            <td>
+                                                @if($demandeCotation->validePar)
+                                                    {{ $demandeCotation->validePar->nom_complet }}
+                                                    @if($demandeCotation->valide_le)
+                                                        <small class="text-muted">— {{ $demandeCotation->valide_le->format('d/m/Y H:i') }}</small>
+                                                    @endif
+                                                @else
+                                                    —
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    </table>
                                 </div>
                             </div>
                         </div>
@@ -193,15 +294,18 @@
                             <tr>
                                 <td>
                                     <span class="app-badge app-badge-light">
-                                        {{ $ligne->article ? $ligne->article->reference : 'N/A' }}
+                                        {{ $ligne->article ? $ligne->article->reference : 'Prest.' }}
                                     </span>
                                 </td>
                                 <td>
                                     <div class="app-d-flex app-align-items-center app-gap-2">
                                         <div class="item-icon">
-                                            <i class="fas fa-box text-primary"></i>
+                                            <i class="fas fa-{{ $ligne->article_id ? 'box' : 'truck' }} text-primary"></i>
                                         </div>
                                         <span>{{ $ligne->designation }}</span>
+                                        @if(!$ligne->article_id)
+                                            <span class="app-badge app-badge-secondary">Hors stock</span>
+                                        @endif
                                     </div>
                                 </td>
                                 <td class="text-center app-fw-bold">
@@ -227,7 +331,7 @@
                 </div>
                 <div class="app-card-body app-table-responsive">
                     @php
-                        $peutMettreAJourPieceJointe = in_array($demandeCotation->statut, ['en cours', 'validée', 'terminée'], true);
+                        $peutMettreAJourPieceJointe = $demandeCotation->estOuverteAuTraitement();
                     @endphp
                     <table class="app-table">
                         <thead>
@@ -242,7 +346,7 @@
                         </thead>
                         <tbody>
                             @foreach($demandeCotation->fournisseurs as $fournisseur)
-                            <tr>
+                            <tr id="fournisseur-{{ $fournisseur->id }}" style="scroll-margin-top: 80px;">
                                 <td>
                                     <div class="app-d-flex app-align-items-center app-gap-2">
                                         <div class="item-icon">
@@ -272,7 +376,19 @@
                                     @endif
                                 </td>
                                 <td class="text-center">
-                                    @if($fournisseur->retenu)
+                                    @if($demandeCotation->estMixte())
+                                        @if($fournisseur->retenu_articles)
+                                            <span class="app-badge app-badge-success app-badge-pill">Matériaux</span>
+                                        @endif
+                                        @if($fournisseur->retenu_prestations)
+                                            <span class="app-badge app-badge-info app-badge-pill">Transport</span>
+                                        @endif
+                                        @if(! $fournisseur->retenu_articles && ! $fournisseur->retenu_prestations)
+                                            <span class="app-badge app-badge-secondary app-badge-pill">
+                                                <i class="fas fa-minus me-1"></i> Non
+                                            </span>
+                                        @endif
+                                    @elseif($fournisseur->retenu)
                                         <span class="app-badge app-badge-success app-badge-pill">
                                             <i class="fas fa-check me-1"></i> Oui
                                         </span>
@@ -283,51 +399,109 @@
                                     @endif
                                 </td>
                                 <td class="no-print">
-                                    <div class="d-flex flex-wrap gap-1 justify-content-end align-items-center">
-                                        @if($fournisseur->devis_fichier)
-                                            @if(auth()->user()->hasPermission('demande-cotations.show'))
+                                    @php
+                                        $demandeOuverte = $demandeCotation->estOuverteAuTraitement();
+                                        $peutReponse = auth()->user()->hasPermission('demande-cotations.save-fournisseur-response');
+                                        $peutModifierReponse = $demandeOuverte
+                                            && $fournisseur->repondu
+                                            && $peutReponse;
+                                        $peutVoirDevis = auth()->user()->hasPermission('demande-cotations.fournisseur-devis') || auth()->user()->hasPermission('demande-cotations.show');
+                                        $peutTelecharger = auth()->user()->hasPermission('demande-cotations.download');
+                                        $peutSupprimerDevis = auth()->user()->hasPermission('demande-cotations.delete-fournisseur-devis') || auth()->user()->hasPermission('demande-cotations.destroy');
+                                        $peutRetenir = auth()->user()->hasPermission('demande-cotations.select-fournisseur');
+                                        $peutUpload = auth()->user()->hasPermission('demande-cotations.upload-fournisseur-devis');
+                                    @endphp
+                                    <div class="d-flex flex-wrap gap-1 justify-content-start align-items-center">
+                                        @if($fournisseur->devis_fichier && $peutVoirDevis)
                                             <a href="{{ route('demande-cotations.fournisseur-devis', ['demandeCotation' => $demandeCotation, 'fournisseurDemandeCotation' => $fournisseur]) }}" class="app-btn app-btn-outline-primary app-btn-sm" target="_blank" rel="noopener noreferrer" title="{{ $fournisseur->devis_fichier_nom ?? 'Pièce jointe' }}">
                                                 <i class="fas fa-eye me-1"></i> Voir
                                             </a>
-                                            @endif
-                                            @if(auth()->user()->hasPermission('demande-cotations.download'))
+                                        @endif
+                                        @if($fournisseur->devis_fichier && $peutTelecharger)
                                             <a href="{{ route('demande-cotations.fournisseur-devis', ['demandeCotation' => $demandeCotation, 'fournisseurDemandeCotation' => $fournisseur, 'download' => 1]) }}" class="app-btn app-btn-outline-success app-btn-sm" title="Télécharger la pièce jointe">
                                                 <i class="fas fa-download me-1"></i> Télécharger
                                             </a>
-                                            @endif
-                                            @if(auth()->user()->hasPermission('demande-cotations.destroy'))
-                                                @if($fournisseur->repondu && $peutMettreAJourPieceJointe)
-                                                <form action="{{ route('demande-cotations.delete-fournisseur-devis', ['demandeCotation' => $demandeCotation->id, 'fournisseurDemandeCotation' => $fournisseur->id]) }}" method="POST" class="d-inline" onsubmit="return confirm('Supprimer définitivement cette pièce jointe ?');">
+                                        @endif
+                                        @if($fournisseur->devis_fichier && $peutSupprimerDevis && $peutMettreAJourPieceJointe)
+                                            <form action="{{ route('demande-cotations.delete-fournisseur-devis', ['demandeCotation' => $demandeCotation->id, 'fournisseurDemandeCotation' => $fournisseur->id]) }}" method="POST" class="d-inline" onsubmit="return confirm('Supprimer uniquement la pièce jointe (la ligne fournisseur est conservée) ?');">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="app-btn app-btn-outline-danger app-btn-sm" title="Supprimer uniquement le fichier">
+                                                    <i class="fas fa-trash-alt me-1"></i> Suppr. fichier
+                                                </button>
+                                            </form>
+                                        @endif
+                                        @if($demandeOuverte && ! $fournisseur->repondu && $peutReponse)
+                                            <button type="button" class="app-btn app-btn-primary app-btn-sm" data-bs-toggle="modal" data-bs-target="#responseModal{{ $fournisseur->id }}">
+                                                <i class="fas fa-reply me-1"></i> Enregistrer réponse
+                                            </button>
+                                        @endif
+                                        @if($peutModifierReponse)
+                                            <button type="button" class="app-btn app-btn-warning app-btn-sm" data-bs-toggle="modal" data-bs-target="#responseModal{{ $fournisseur->id }}">
+                                                <i class="fas fa-pen me-1"></i> Modifier
+                                            </button>
+                                        @endif
+                                        @if($demandeOuverte && $fournisseur->repondu && $peutRetenir)
+                                            @if($demandeCotation->estMixte())
+                                                @if($fournisseur->retenu_articles)
+                                                <form action="{{ route('demande-cotations.select-fournisseur', ['demandeCotation' => $demandeCotation->id, 'fournisseurDemandeCotation' => $fournisseur->id]) }}" method="POST" class="d-inline">
                                                     @csrf
-                                                    @method('DELETE')
-                                                    <button type="submit" class="app-btn app-btn-outline-danger app-btn-sm" title="Supprimer la pièce jointe">
-                                                        <i class="fas fa-trash-alt me-1"></i> Supprimer
+                                                    <input type="hidden" name="portee" value="articles">
+                                                    <input type="hidden" name="retirer" value="1">
+                                                    <button type="submit" class="app-btn app-btn-outline-success app-btn-sm" onclick="return confirm('Retirer ce fournisseur pour les matériaux ? Vous pourrez en retenir un autre ensuite.')">
+                                                        <i class="fas fa-times me-1"></i> Retirer matériaux
+                                                    </button>
+                                                </form>
+                                                @else
+                                                <form action="{{ route('demande-cotations.select-fournisseur', ['demandeCotation' => $demandeCotation->id, 'fournisseurDemandeCotation' => $fournisseur->id]) }}" method="POST" class="d-inline">
+                                                    @csrf
+                                                    <input type="hidden" name="portee" value="articles">
+                                                    <button type="submit" class="app-btn app-btn-success app-btn-sm" onclick="return confirm('Retenir ce fournisseur pour les matériaux ? (remplace l\'éventuel choix précédent)')">
+                                                        <i class="fas fa-check me-1"></i> Retenir pour les matériaux
                                                     </button>
                                                 </form>
                                                 @endif
-                                            @endif
-                                        @endif
-                                        @if($demandeCotation->statut == 'en cours')
-                                            @if(!$fournisseur->repondu)
-                                                @if(auth()->user()->hasPermission('demande-cotations.save-fournisseur-response'))
-                                                <button type="button" class="app-btn app-btn-primary app-btn-sm" data-bs-toggle="modal" data-bs-target="#responseModal{{ $fournisseur->id }}">
-                                                    <i class="fas fa-reply me-1"></i> Enregistrer réponse
+                                                @if($fournisseur->retenu_prestations)
+                                                <form action="{{ route('demande-cotations.select-fournisseur', ['demandeCotation' => $demandeCotation->id, 'fournisseurDemandeCotation' => $fournisseur->id]) }}" method="POST" class="d-inline">
+                                                    @csrf
+                                                    <input type="hidden" name="portee" value="prestations">
+                                                    <input type="hidden" name="retirer" value="1">
+                                                    <button type="submit" class="app-btn app-btn-outline-info app-btn-sm" onclick="return confirm('Retirer ce fournisseur pour le transport ? Vous pourrez en retenir un autre ensuite.')">
+                                                        <i class="fas fa-times me-1"></i> Retirer transport
+                                                    </button>
+                                                </form>
+                                                @else
+                                                <form action="{{ route('demande-cotations.select-fournisseur', ['demandeCotation' => $demandeCotation->id, 'fournisseurDemandeCotation' => $fournisseur->id]) }}" method="POST" class="d-inline">
+                                                    @csrf
+                                                    <input type="hidden" name="portee" value="prestations">
+                                                    <button type="submit" class="app-btn app-btn-info app-btn-sm" onclick="return confirm('Retenir ce fournisseur pour le transport ? (remplace l\'éventuel choix précédent)')">
+                                                        <i class="fas fa-truck me-1"></i> Retenir pour le transport
+                                                    </button>
+                                                </form>
+                                                @endif
+                                            @elseif($fournisseur->retenu)
+                                            <form action="{{ route('demande-cotations.select-fournisseur', ['demandeCotation' => $demandeCotation->id, 'fournisseurDemandeCotation' => $fournisseur->id]) }}" method="POST" class="d-inline">
+                                                @csrf
+                                                <input type="hidden" name="portee" value="complet">
+                                                <input type="hidden" name="retirer" value="1">
+                                                <button type="submit" class="app-btn app-btn-outline-success app-btn-sm" onclick="return confirm('Retirer ce fournisseur retenu ?')">
+                                                    <i class="fas fa-times me-1"></i> Retirer
                                                 </button>
-                                                @endif
+                                            </form>
                                             @else
-                                                @if(!$fournisseur->retenu)
-                                                    <form action="{{ route('demande-cotations.select-fournisseur', ['demandeCotation' => $demandeCotation->id, 'fournisseurDemandeCotation' => $fournisseur->id]) }}" method="POST" class="d-inline">
-                                                        @csrf
-                                                        <button type="submit" class="app-btn app-btn-success app-btn-sm" onclick="return confirm('Êtes-vous sûr de vouloir retenir ce fournisseur?')">
-                                                            <i class="fas fa-check me-1"></i> Retenir
-                                                        </button>
-                                                    </form>
-                                                @endif
+                                            <form action="{{ route('demande-cotations.select-fournisseur', ['demandeCotation' => $demandeCotation->id, 'fournisseurDemandeCotation' => $fournisseur->id]) }}" method="POST" class="d-inline">
+                                                @csrf
+                                                <input type="hidden" name="portee" value="complet">
+                                                <button type="submit" class="app-btn app-btn-success app-btn-sm" onclick="return confirm('Êtes-vous sûr de vouloir retenir ce fournisseur?')">
+                                                    <i class="fas fa-check me-1"></i> Retenir
+                                                </button>
+                                            </form>
                                             @endif
                                         @endif
-                                        @if($fournisseur->repondu && $peutMettreAJourPieceJointe)
-                                            <button type="button" class="app-btn app-btn-outline-secondary app-btn-sm" data-bs-toggle="modal" data-bs-target="#uploadDevisModal{{ $fournisseur->id }}" title="Envoyer ou remplacer la pièce jointe (devis)">
-                                                <i class="fas fa-upload me-1"></i> {{ $fournisseur->devis_fichier ? 'Remplacer' : 'Pièce jointe' }}
+                                        @if($fournisseur->repondu && $peutMettreAJourPieceJointe && $peutUpload)
+                                            <button type="button" class="app-btn {{ $fournisseur->devis_fichier ? 'app-btn-outline-warning' : 'app-btn-outline-secondary' }} app-btn-sm" data-bs-toggle="modal" data-bs-target="#uploadDevisModal{{ $fournisseur->id }}" title="{{ $fournisseur->devis_fichier ? 'Remplacer la proforma sans supprimer la ligne' : 'Ajouter une proforma / pièce jointe' }}">
+                                                <i class="fas fa-{{ $fournisseur->devis_fichier ? 'exchange-alt' : 'paperclip' }} me-1"></i>
+                                                {{ $fournisseur->devis_fichier ? 'Remplacer proforma' : 'Joindre proforma' }}
                                             </button>
                                         @endif
                                     </div>
@@ -369,14 +543,29 @@
                         <span class="app-fw-bold">{{ $demandeCotation->fournisseurs->where('repondu', true)->count() }}</span>
                     </div>
                     @php
+                        $retenuMateriaux = $demandeCotation->fournisseurRetenuPour('articles');
+                        $retenuTransport = $demandeCotation->fournisseurRetenuPour('prestations');
                         $fournisseurRetenu = $demandeCotation->fournisseurs->where('retenu', true)->first();
                     @endphp
-                    @if($fournisseurRetenu)
+                    @if($demandeCotation->estMixte())
+                        @if($retenuMateriaux)
+                        <div class="app-d-flex app-justify-content-between app-align-items-center mb-2">
+                            <span class="text-muted"><i class="fas fa-boxes me-2"></i>Matériaux</span>
+                            <span class="app-fw-bold text-success">{{ $retenuMateriaux->fournisseur->nom_raison_sociale }}</span>
+                        </div>
+                        @endif
+                        @if($retenuTransport)
+                        <div class="app-d-flex app-justify-content-between app-align-items-center">
+                            <span class="text-muted"><i class="fas fa-truck me-2"></i>Transport</span>
+                            <span class="app-fw-bold text-success">{{ $retenuTransport->fournisseur->nom_raison_sociale }}</span>
+                        </div>
+                        @endif
+                    @elseif($fournisseurRetenu)
                     <div class="app-d-flex app-justify-content-between app-align-items-center">
                         <span class="text-muted">
                             <i class="fas fa-check-circle me-2"></i>Fournisseur retenu
                         </span>
-                        <span class="app-fw-bold text-success">{{ $fournisseurRetenu->fournisseur->nom }}</span>
+                        <span class="app-fw-bold text-success">{{ $fournisseurRetenu->fournisseur->nom_raison_sociale ?? $fournisseurRetenu->fournisseur->nom }}</span>
                     </div>
                     @endif
                 </div>
@@ -397,36 +586,49 @@
                     <button class="app-btn app-btn-info w-100" onclick="window.print()">
                         <i class="fas fa-print me-2"></i>Imprimer
                     </button>
+
+                    @if(auth()->user()->hasPermission('demande-cotations.pdf'))
+                    <a href="{{ route('demande-cotations.pdf', $demandeCotation) }}" class="app-btn app-btn-outline-danger w-100" target="_blank">
+                        <i class="fas fa-file-pdf me-2"></i>PDF
+                    </a>
+                    @endif
                     
-                    @if($demandeCotation->statut == 'en cours')
-                    @if(auth()->user()->hasPermission('demande-cotations.edit'))
+                    @if($demandeCotation->estOuverteAuTraitement())
+                    @if(auth()->user()->hasPermission('demande-cotations.edit') || auth()->user()->hasPermission('demande-cotasion.edit'))
                     <a href="{{ route('demande-cotations.edit', $demandeCotation) }}" class="app-btn app-btn-warning w-100">
                         <i class="fas fa-edit me-2"></i>Modifier
                     </a>
                     @endif
                     @endif
 
-                    @if(in_array($demandeCotation->statut, ['en cours', 'validée'], true))
-                    @if(in_array(Auth::user()->role, ['chef_projet', 'conducteur_travaux', 'acheteur', 'admin', 'dg']))
-                    @if(auth()->user()->hasPermission('demande-cotations.terminate'))
-                    <form action="{{ route('demande-cotations.terminate', $demandeCotation) }}" method="POST">
+                    @if($demandeCotation->estOuverteAuTraitement() && auth()->user()->peutApprouverDemandeCotation())
+                    <form action="{{ route('demande-cotations.valider', $demandeCotation) }}" method="POST">
                         @csrf
-                        <button type="submit" class="app-btn app-btn-success w-100" onclick="return confirm('Êtes-vous sûr de vouloir terminer cette demande de cotation?')">
-                            <i class="fas fa-check me-2"></i>Terminer
+                        <button type="submit" class="app-btn app-btn-success w-100">
+                            <i class="fas fa-check me-2"></i>Approuver
                         </button>
                     </form>
-                    @endif
-                    
-                    <form action="{{ route('demande-cotations.cancel', $demandeCotation) }}" method="POST">
-                        @csrf
-                        <button type="submit" class="app-btn app-btn-outline-danger w-100" onclick="return confirm('Êtes-vous sûr de vouloir annuler cette demande de cotation?')">
-                            <i class="fas fa-times me-2"></i>Annuler
-                        </button>
-                    </form>
-                    @endif
                     @endif
 
-                    @if($demandeCotation->statut == 'en cours')
+                    @if($demandeCotation->estApprouvee() && auth()->user()->peutValiderDemandeCotationDg())
+                    <form action="{{ route('demande-cotations.terminate', $demandeCotation) }}" method="POST">
+                        @csrf
+                        <button type="submit" class="app-btn app-btn-primary w-100" onclick="return confirm('Valider cette demande et la passer à Terminé ?')">
+                            <i class="fas fa-stamp me-2"></i>Valider (DG)
+                        </button>
+                    </form>
+                    @endif
+
+                    @if(in_array($demandeCotation->statut, ['en cours', 'validée'], true) && auth()->user()->peutApprouverDemandeCotation())
+                    <form action="{{ route('demande-cotations.cancel', $demandeCotation) }}" method="POST">
+                        @csrf
+                        <button type="submit" class="app-btn app-btn-outline-danger w-100" onclick="return confirm('Refuser cette demande de cotation ?')">
+                            <i class="fas fa-times me-2"></i>Refuser
+                        </button>
+                    </form>
+                    @endif
+
+                    @if($demandeCotation->estOuverteAuTraitement())
                     @if(auth()->user()->hasPermission('demande-cotations.destroy'))
                     <button type="button" class="app-btn app-btn-danger w-100" data-bs-toggle="modal" data-bs-target="#deleteModal">
                         <i class="fas fa-trash me-2"></i>Supprimer
@@ -434,13 +636,31 @@
                     @endif
                     @endif
                     
-                    @if($demandeCotation->estEligiblePourBonCommande() && $fournisseurRetenu && $demandeCotation->bon_commandes_count === 0)
-                    @if(auth()->user()->hasPermission('commande-bon.create'))
-                    <a href="{{ route('bon-commandes.create', ['fournisseur_id' => $fournisseurRetenu->fournisseur_id, 'demande_cotation_id' => $demandeCotation->id]) }}" class="app-btn app-btn-primary w-100">
-                        <i class="fas fa-shopping-cart me-2"></i>Créer bon de commande
-                    </a>
-                    @endif
-                    @endif
+                    @php
+                        $peutCreerBc = auth()->user()->hasPermission('commande-bon.create') || auth()->user()->hasPermission('bon-commandes.create');
+                        $peutVoirBc = $peutCreerBc || auth()->user()->hasPermission('bon-commandes.show') || auth()->user()->hasPermission('bon-commandes.index');
+                    @endphp
+                    @foreach($demandeCotation->actionsBonCommande() as $actionBc)
+                        @if($actionBc['existant'] && $peutVoirBc)
+                        <a href="{{ $actionBc['url'] }}" class="app-btn app-btn-outline-primary w-100">
+                            <i class="fas fa-shopping-cart me-2"></i>{{ $actionBc['label'] }}
+                        </a>
+                        @elseif(! $actionBc['existant'] && $peutCreerBc)
+                            @if(! empty($actionBc['actif']) && ! empty($actionBc['url']))
+                            <a href="{{ $actionBc['url'] }}" class="app-btn app-btn-primary w-100">
+                                <i class="fas fa-shopping-cart me-2"></i>{{ $actionBc['label'] }}
+                            </a>
+                            @else
+                            <button type="button"
+                                    class="app-btn app-btn-secondary w-100"
+                                    disabled
+                                    style="opacity: 0.55; cursor: not-allowed;"
+                                    title="{{ $actionBc['raison'] ?? 'Conditions non remplies pour créer le bon de commande.' }}">
+                                <i class="fas fa-shopping-cart me-2"></i>{{ $actionBc['label'] }}
+                            </button>
+                            @endif
+                        @endif
+                    @endforeach
                 </div>
             </div>
         </div>
@@ -455,7 +675,7 @@
         <div class="modal-content app-modal">
             <div class="app-modal-header">
                 <h5 class="app-modal-title" id="responseModalLabel{{ $fournisseur->id }}">
-                    <i class="fas fa-reply me-2"></i>Réponse de {{ $fournisseur->fournisseur->nom_raison_sociale }}
+                    <i class="fas fa-reply me-2"></i>{{ $fournisseur->repondu ? 'Modifier la réponse de' : 'Enregistrer une réponse —' }} {{ $fournisseur->fournisseur->nom_raison_sociale }}
                 </h5>
                 <button type="button" class="app-modal-close" data-bs-dismiss="modal" aria-label="Close">
                     <i class="fas fa-times"></i>
@@ -465,32 +685,37 @@
                 @csrf
                 <div class="app-modal-body">
                     <div class="app-form-group">
-                        <label for="date_reponse" class="app-form-label">
+                        <label for="date_reponse_{{ $fournisseur->id }}" class="app-form-label">
                             <i class="fas fa-calendar me-2"></i>Date de réponse <span class="text-danger">*</span>
                         </label>
-                        <input type="date" name="date_reponse" id="date_reponse" class="app-form-control" value="{{ date('Y-m-d') }}" required>
+                        <input type="date" name="date_reponse" id="date_reponse_{{ $fournisseur->id }}" class="app-form-control @error('date_reponse') is-invalid @enderror" value="{{ old('date_reponse', optional($fournisseur->date_reponse)->format('Y-m-d') ?: date('Y-m-d')) }}" required>
                         <div class="app-form-text">Date à laquelle le fournisseur a répondu</div>
                     </div>
                     <div class="app-form-group">
-                        <label for="montant_total" class="app-form-label">
+                        <label for="montant_total_{{ $fournisseur->id }}" class="app-form-label">
                             <i class="fas fa-money-bill-wave me-2"></i>Montant total (FCFA) <span class="text-danger">*</span>
                         </label>
-                        <input type="number" name="montant_total" id="montant_total" class="app-form-control" min="0" step="1" required placeholder="Montant en FCFA">
-                        <div class="app-form-text">Montant total proposé par le fournisseur</div>
+                        <input type="number" name="montant_total" id="montant_total_{{ $fournisseur->id }}" class="app-form-control @error('montant_total') is-invalid @enderror" min="0" step="0.01" required placeholder="Ex. 1699790" value="{{ old('montant_total', $fournisseur->montant_total) }}">
+                        <div class="app-form-text">Montant total proposé (chiffres uniquement, sans espaces)</div>
                     </div>
                     <div class="app-form-group">
                         <label for="commentaire_{{ $fournisseur->id }}" class="app-form-label">
                             <i class="fas fa-comment-alt me-2"></i>Commentaire
                         </label>
-                        <textarea name="commentaire" id="commentaire_{{ $fournisseur->id }}" class="app-form-control" rows="3" placeholder="Commentaire sur la réponse..."></textarea>
+                        <textarea name="commentaire" id="commentaire_{{ $fournisseur->id }}" class="app-form-control" rows="3" placeholder="Commentaire sur la réponse...">{{ old('commentaire', $fournisseur->commentaire) }}</textarea>
                         <div class="app-form-text">Commentaire ou observations</div>
                     </div>
                     <div class="app-form-group">
                         <label for="devis_fichier_response_{{ $fournisseur->id }}" class="app-form-label">
-                            <i class="fas fa-paperclip me-2"></i>Devis du fournisseur
+                            <i class="fas fa-paperclip me-2"></i>Proforma / devis
                         </label>
-                        <input type="file" name="devis_fichier" id="devis_fichier_response_{{ $fournisseur->id }}" class="app-form-control" accept=".pdf,.jpg,.jpeg,.png,application/pdf">
-                        <div class="app-form-text">Facultatif — PDF ou image (JPEG, PNG), max. 10 Mo</div>
+                        @if($fournisseur->devis_fichier)
+                            <div class="app-form-text mb-1 text-success">
+                                <i class="fas fa-check-circle me-1"></i>Fichier actuel : {{ $fournisseur->devis_fichier_nom ?: basename($fournisseur->devis_fichier) }} — laissez vide pour le conserver, ou choisissez un nouveau fichier pour le remplacer.
+                            </div>
+                        @endif
+                        <input type="file" name="devis_fichier" id="devis_fichier_response_{{ $fournisseur->id }}" class="app-form-control @error('devis_fichier') is-invalid @enderror" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">
+                        <div class="app-form-text">PDF ou image (JPEG, PNG), max. 10 Mo — remplace le fichier sans supprimer la ligne fournisseur</div>
                     </div>
                 </div>
                 <div class="app-modal-footer">
@@ -525,9 +750,15 @@
                 <div class="app-modal-body">
                     <div class="app-form-group mb-0">
                         <label for="devis_fichier_upload_{{ $fournisseur->id }}" class="app-form-label">
-                            Fichier (PDF ou image) <span class="text-danger">*</span>
+                            {{ $fournisseur->devis_fichier ? 'Nouvelle proforma' : 'Proforma / pièce jointe' }} <span class="text-danger">*</span>
                         </label>
-                        <input type="file" name="devis_fichier" id="devis_fichier_upload_{{ $fournisseur->id }}" class="app-form-control" accept=".pdf,.jpg,.jpeg,.png,application/pdf" required>
+                        @if($fournisseur->devis_fichier)
+                            <div class="app-form-text mb-1">
+                                Fichier actuel : <strong>{{ $fournisseur->devis_fichier_nom ?: basename($fournisseur->devis_fichier) }}</strong>.
+                                Le nouveau fichier remplace l’ancien ; la ligne fournisseur (montant, retenues) est conservée.
+                            </div>
+                        @endif
+                        <input type="file" name="devis_fichier" id="devis_fichier_upload_{{ $fournisseur->id }}" class="app-form-control @error('devis_fichier') is-invalid @enderror" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required>
                         <div class="app-form-text">PDF ou image (JPEG, PNG), max. 10 Mo</div>
                     </div>
                 </div>
@@ -536,7 +767,7 @@
                         <i class="fas fa-times me-2"></i>Annuler
                     </button>
                     <button type="submit" class="app-btn app-btn-primary">
-                        <i class="fas fa-save me-2"></i>Enregistrer la pièce jointe
+                        <i class="fas fa-save me-2"></i>{{ $fournisseur->devis_fichier ? 'Remplacer la proforma' : 'Enregistrer la pièce jointe' }}
                     </button>
                 </div>
             </form>
@@ -621,5 +852,28 @@
     }
 }
 </style>
+@endpush
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    @php
+        $openModal = session('open_fournisseur_modal');
+    @endphp
+    @if(is_array($openModal) && ! empty($openModal['id']))
+        (function () {
+            var type = @json($openModal['type'] ?? 'response');
+            var id = @json((int) $openModal['id']);
+            var modalId = type === 'upload'
+                ? 'uploadDevisModal' + id
+                : 'responseModal' + id;
+            var el = document.getElementById(modalId);
+            if (el && typeof bootstrap !== 'undefined') {
+                bootstrap.Modal.getOrCreateInstance(el).show();
+            }
+        })();
+    @endif
+});
+</script>
 @endpush
 @endsection

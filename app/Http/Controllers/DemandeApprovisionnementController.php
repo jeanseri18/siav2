@@ -14,12 +14,30 @@ use Barryvdh\DomPDF\Facade\Pdf as PDF;
 
 class DemandeApprovisionnementController extends Controller
 {
-    public function index()
+    public function index(\Illuminate\Http\Request $request)
     {
-        $demandes = DemandeApprovisionnement::with(['user', 'projet', 'lignes.article'])
+        $all = DemandeApprovisionnement::with(['user', 'projet', 'lignes.article', 'demandeAchats'])
             ->withCount('demandeAchats')
             ->get();
-        return view('demande_approvisionnements.index', compact('demandes'));
+
+        $onglet = $request->get('onglet', 'en_cours');
+        if (! in_array($onglet, ['en_cours', 'termine', 'refuse'], true)) {
+            $onglet = 'en_cours';
+        }
+
+        $counts = [
+            'en_cours' => $all->whereIn('statut', ['en attente', 'approuvée'])->count(),
+            'termine' => $all->where('statut', 'terminée')->count(),
+            'refuse' => $all->where('statut', 'rejetée')->count(),
+        ];
+
+        $demandes = match ($onglet) {
+            'termine' => $all->where('statut', 'terminée')->values(),
+            'refuse' => $all->where('statut', 'rejetée')->values(),
+            default => $all->whereIn('statut', ['en attente', 'approuvée'])->values(),
+        };
+
+        return view('demande_approvisionnements.index', compact('demandes', 'all', 'onglet', 'counts'));
     }
 
     public function exportListePdf()
@@ -65,15 +83,24 @@ class DemandeApprovisionnementController extends Controller
         $request->validate([
             'date_demande' => 'required|date',
             'date_reception' => 'nullable|date|after_or_equal:date_demande',
+            'objet_demande' => 'required|string|max:500',
             'projet_id' => 'nullable|exists:projets,id',
             'initiateur' => 'nullable|string',
-            'article_id' => 'required|array',
-            'article_id.*' => 'exists:articles,id',
+            'article_id' => 'nullable|array',
+            'article_id.*' => 'nullable|exists:articles,id',
             'quantite_demandee' => 'required|array',
-            'quantite_demandee.*' => 'integer|min:1',
+            'quantite_demandee.*' => 'numeric|min:0.001',
             'designation' => 'nullable|array',
-            'unite' => 'nullable|array'
+            'designation.*' => 'nullable|string|max:500',
+            'unite' => 'nullable|array',
         ]);
+
+        $lignesValides = $this->normaliserLignesDap($request);
+        if ($lignesValides === []) {
+            return redirect()->back()
+                ->withInput()
+                ->with('error', 'Ajoutez au moins une ligne : article stock ou prestation (désignation libre).');
+        }
 
         // Générer la référence
         $lastReference = Reference::where('nom', 'Code Demande Approvisionnement')
@@ -89,22 +116,21 @@ class DemandeApprovisionnementController extends Controller
             'reference' => $newReference,
             'date_demande' => $request->date_demande,
             'date_reception' => $request->date_reception,
+            'objet_demande' => $request->objet_demande,
             'projet_id' => $request->projet_id,
             'initiateur' => $request->initiateur ?? Auth::user()->nom_complet,
             'user_id' => Auth::id(),
             'statut' => 'en attente'
         ]);
 
-        // Ajouter les lignes de la demande
-        for ($i = 0; $i < count($request->article_id); $i++) {
-            if ($request->article_id[$i] && $request->quantite_demandee[$i] > 0) {
-                LigneDemandeApprovisionnement::create([
-                    'demande_approvisionnement_id' => $demande->id,
-                    'article_id' => $request->article_id[$i],
-                    'quantite_demandee' => $request->quantite_demandee[$i],
-                    'commentaire' => $request->commentaire[$i] ?? null
-                ]);
-            }
+        foreach ($lignesValides as $ligne) {
+            LigneDemandeApprovisionnement::create([
+                'demande_approvisionnement_id' => $demande->id,
+                'article_id' => $ligne['article_id'],
+                'designation' => $ligne['designation'],
+                'quantite_demandee' => $ligne['quantite_demandee'],
+                'commentaire' => $ligne['commentaire'],
+            ]);
         }
 
         // Enregistrer la référence
@@ -148,33 +174,40 @@ class DemandeApprovisionnementController extends Controller
         $request->validate([
             'date_demande' => 'required|date',
             'projet_id' => 'nullable|exists:projets,id',
-            'description' => 'nullable|string',
-            'article_id' => 'required|array',
-            'article_id.*' => 'exists:articles,id',
+            'objet_demande' => 'required|string|max:500',
+            'article_id' => 'nullable|array',
+            'article_id.*' => 'nullable|exists:articles,id',
             'quantite_demandee' => 'required|array',
-            'quantite_demandee.*' => 'integer|min:1'
+            'quantite_demandee.*' => 'numeric|min:0.001',
+            'designation' => 'nullable|array',
+            'designation.*' => 'nullable|string|max:500',
         ]);
+
+        $lignesValides = $this->normaliserLignesDap($request);
+        if ($lignesValides === []) {
+            return redirect()->back()
+                ->withInput()
+                ->with('error', 'Ajoutez au moins une ligne : article stock ou prestation (désignation libre).');
+        }
 
         // Mettre à jour la demande
         $demandeApprovisionnement->update([
             'date_demande' => $request->date_demande,
             'projet_id' => $request->projet_id,
-            'description' => $request->description
+            'objet_demande' => $request->objet_demande,
         ]);
 
         // Supprimer les anciennes lignes
         $demandeApprovisionnement->lignes()->delete();
 
-        // Ajouter les nouvelles lignes
-        for ($i = 0; $i < count($request->article_id); $i++) {
-            if ($request->article_id[$i] && $request->quantite_demandee[$i] > 0) {
-                LigneDemandeApprovisionnement::create([
-                    'demande_approvisionnement_id' => $demandeApprovisionnement->id,
-                    'article_id' => $request->article_id[$i],
-                    'quantite_demandee' => $request->quantite_demandee[$i],
-                    'commentaire' => $request->commentaire[$i] ?? null
-                ]);
-            }
+        foreach ($lignesValides as $ligne) {
+            LigneDemandeApprovisionnement::create([
+                'demande_approvisionnement_id' => $demandeApprovisionnement->id,
+                'article_id' => $ligne['article_id'],
+                'designation' => $ligne['designation'],
+                'quantite_demandee' => $ligne['quantite_demandee'],
+                'commentaire' => $ligne['commentaire'],
+            ]);
         }
 
         return redirect()->route('demande-approvisionnements.show', $demandeApprovisionnement)
@@ -200,10 +233,8 @@ class DemandeApprovisionnementController extends Controller
 
     public function approve(Request $request, DemandeApprovisionnement $demandeApprovisionnement)
     {
-        // Vérifier les permissions basées sur le rôle
-        $rolesAutorises = ['chef_projet', 'conducteur_travaux', 'chef_chantier', 'admin', 'dg'];
-        if (!in_array(Auth::user()->role, $rolesAutorises)) {
-            return redirect()->route('demande-approvisionnements.show', $demandeApprovisionnement)
+        if (! Auth::user()?->peutApprouverDemandeApprovisionnement()) {
+            return redirect()->back()
                 ->with('error', 'Vous n\'avez pas les permissions nécessaires pour approuver cette demande.');
         }
 
@@ -213,8 +244,8 @@ class DemandeApprovisionnementController extends Controller
         }
 
         $lignesASupprimer = array_filter((array) $request->input('lignes_a_supprimer', []));
-        foreach ($lignesASupprimer as $ligneId) {
-            $demandeApprovisionnement->lignes()->whereKey($ligneId)->delete();
+        if ($lignesASupprimer !== []) {
+            $demandeApprovisionnement->lignes()->whereIn('id', $lignesASupprimer)->delete();
         }
 
         $demandeApprovisionnement->load('lignes');
@@ -223,54 +254,59 @@ class DemandeApprovisionnementController extends Controller
                 ->with('error', 'Impossible d\'approuver : la demande ne contient plus aucune ligne d\'article.');
         }
 
-        $request->validate([
-            'quantite_approuvee' => 'required|array',
-            'quantite_approuvee.*' => 'integer|min:0',
-            'lignes_a_supprimer' => 'nullable|array',
-            'lignes_a_supprimer.*' => 'integer|exists:lignes_demande_approvisionnement,id',
-        ]);
-
-        $clesQuantites = collect($request->quantite_approuvee ?? [])->keys()->map(fn ($k) => (int) $k);
+        // Depuis la liste, aucune quantité n'est envoyée : on reprend la quantité demandée.
+        $quantites = (array) $request->input('quantite_approuvee', []);
         foreach ($demandeApprovisionnement->lignes as $ligne) {
-            if (! $clesQuantites->contains((int) $ligne->id)) {
-                return redirect()->route('demande-approvisionnements.show', $demandeApprovisionnement)
-                    ->with('error', 'Chaque ligne restante doit avoir une quantité approuvée.');
+            $brut = $quantites[$ligne->id] ?? $quantites[(string) $ligne->id] ?? $ligne->quantite_demandee;
+            if (is_string($brut)) {
+                $brut = str_replace([' ', ','], ['', '.'], $brut);
             }
-        }
-
-        foreach ($request->quantite_approuvee as $ligneId => $quantite) {
-            $ligne = $demandeApprovisionnement->lignes()->whereKey($ligneId)->first();
-            if (! $ligne) {
-                return redirect()->route('demande-approvisionnements.show', $demandeApprovisionnement)
-                    ->with('error', 'Ligne d\'article invalide.');
-            }
+            $qte = max(0, (float) $brut);
             $ligne->update([
-                'quantite_approuvee' => $quantite,
+                'quantite_approuvee' => $qte,
             ]);
         }
 
-        // Mettre à jour le statut de la demande
         $demandeApprovisionnement->update([
             'statut' => 'approuvée',
-            'approved_by' => Auth::id()
+            'approved_by' => Auth::id(),
         ]);
 
-        return redirect()->route('demande-approvisionnements.show', $demandeApprovisionnement)
-            ->with('success', 'Demande d\'approvisionnement approuvée avec succès');
+        return redirect()->back()
+            ->with('success', 'Demande approuvée. Elle reste en cours jusqu\'à la validation du DG ou de l\'administrateur.');
+    }
+
+    public function validerDg(DemandeApprovisionnement $demandeApprovisionnement)
+    {
+        if (! Auth::user()?->peutValiderDemandeApprovisionnementDg()) {
+            return back()->with('error', 'Vous n\'avez pas les permissions nécessaires pour valider cette approbation.');
+        }
+        if ($demandeApprovisionnement->statut !== 'approuvée') {
+            return back()->with('error', 'Seule une demande déjà approuvée peut être validée.');
+        }
+
+        $demandeApprovisionnement->update(['statut' => 'terminée']);
+
+        return back()->with('success', 'Demande validée. Elle passe au statut Terminé.');
     }
 
     public function reject(Request $request, DemandeApprovisionnement $demandeApprovisionnement)
     {
-        // Vérifier les permissions basées sur le rôle
-        $rolesAutorises = ['chef_projet', 'conducteur_travaux', 'chef_chantier', 'admin', 'dg'];
-        if (!in_array(Auth::user()->role, $rolesAutorises)) {
-            return redirect()->route('demande-approvisionnements.show', $demandeApprovisionnement)
-                ->with('error', 'Vous n\'avez pas les permissions nécessaires pour rejeter cette demande.');
+        $user = Auth::user();
+        $peutRejeter = $user
+            && (
+                $user->peutApprouverDemandeApprovisionnement()
+                || $user->hasPermission('demande-approvisionnements.reject')
+                || $user->hasPermission('demande-approvisionnements.rejeter')
+            );
+        if (! $peutRejeter) {
+            return redirect()->back()
+                ->with('error', 'Vous n\'avez pas les permissions nécessaires pour refuser cette demande.');
         }
 
-        if ($demandeApprovisionnement->statut !== 'en attente') {
-            return redirect()->route('demande-approvisionnements.show', $demandeApprovisionnement)
-                ->with('error', 'Cette demande ne peut pas être rejetée');
+        if (! in_array($demandeApprovisionnement->statut, ['en attente', 'approuvée'], true)) {
+            return redirect()->back()
+                ->with('error', 'Cette demande ne peut plus être refusée.');
         }
 
         $request->validate([
@@ -284,8 +320,48 @@ class DemandeApprovisionnementController extends Controller
             'approved_by' => Auth::id()
         ]);
 
-       return redirect()->route('demande-approvisionnements.show', $demandeApprovisionnement)
-            ->with('success', 'Demande d\'approvisionnement rejetée');
+        return redirect()->back()
+            ->with('success', 'Demande d\'approvisionnement refusée.');
+    }
+
+    /**
+     * @return list<array{article_id:?int,designation:?string,quantite_demandee:float,commentaire:?string}>
+     */
+    private function normaliserLignesDap(Request $request): array
+    {
+        $articleIds = (array) $request->input('article_id', []);
+        $quantites = (array) $request->input('quantite_demandee', []);
+        $designations = (array) $request->input('designation', []);
+        $commentaires = (array) $request->input('commentaire', []);
+        $out = [];
+
+        $max = max(count($articleIds), count($quantites), count($designations));
+        for ($i = 0; $i < $max; $i++) {
+            $brut = $quantites[$i] ?? 0;
+            if (is_string($brut)) {
+                $brut = str_replace([' ', ','], ['', '.'], $brut);
+            }
+            $qte = (float) $brut;
+            if ($qte <= 0) {
+                continue;
+            }
+            $articleId = $articleIds[$i] ?? null;
+            $articleId = ($articleId === '' || $articleId === null) ? null : (int) $articleId;
+            $designation = trim((string) ($designations[$i] ?? ''));
+
+            if ($articleId === null && $designation === '') {
+                continue;
+            }
+
+            $out[] = [
+                'article_id' => $articleId,
+                'designation' => $articleId ? null : $designation,
+                'quantite_demandee' => $qte,
+                'commentaire' => $commentaires[$i] ?? null,
+            ];
+        }
+
+        return $out;
     }
 
     /**

@@ -227,6 +227,18 @@
                         </div>
                         <div class="col-md-6">
                             <div class="mb-3">
+                                <label for="coef_eloignement" class="app-form-label">Coefficient d'éloignement (%)</label>
+                                <input type="number" step="0.01" min="0" max="100" name="coef_eloignement" id="coef_eloignement"
+                                       class="app-form-control @error('coef_eloignement') is-invalid @enderror"
+                                       value="{{ old('coef_eloignement', $contrat->coef_eloignement) }}"
+                                       placeholder="Vide : à saisir sur le DQE">
+                                @error('coef_eloignement')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
                                 <label for="retenue_decennale" class="app-form-label">Retenue décennale (%)</label>
                                 <input type="number" step="0.01" name="retenue_decennale" id="retenue_decennale" class="app-form-control @error('retenue_decennale') is-invalid @enderror"
                                        value="{{ old('retenue_decennale', $contrat->retenue_decennale ?? 0) }}">
@@ -248,11 +260,10 @@
                         <div class="col-md-6">
                             <div class="mb-3">
                                 <label for="montant" class="app-form-label">Montant du contrat (FCFA)</label>
-                                <input type="number" step="0.01" name="montant" id="montant" class="app-form-control @error('montant') is-invalid @enderror"
-                                       value="{{ old('montant', $contrat->montant) }}" placeholder="DQE / manuel">
-                                @error('montant')
-                                    <div class="invalid-feedback">{{ $message }}</div>
-                                @enderror
+                                <input type="text" id="montant" class="app-form-control"
+                                       value="{{ $contrat->montant !== null ? number_format((float) $contrat->montant, 2, ',', ' ') : 'Calculé depuis le DQE' }}"
+                                       readonly tabindex="-1">
+                                <div class="form-text">Ce montant vient du DQE. Il n’est pas saisissable.</div>
                             </div>
                         </div>
                         <div class="col-md-6 d-flex align-items-end">

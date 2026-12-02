@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class DebourseChantierParent extends Model
 {
     const STATUT_BROUILLON = 'brouillon';
+    const STATUT_SOUMIS = 'soumis';
     const STATUT_VALIDE = 'valide';
     const STATUT_REFUSE = 'refuse';
 
@@ -47,6 +48,7 @@ class DebourseChantierParent extends Model
     {
         return match($this->statut) {
             self::STATUT_BROUILLON => 'Brouillon',
+            self::STATUT_SOUMIS => 'Soumis',
             self::STATUT_VALIDE => 'Validé',
             self::STATUT_REFUSE => 'Refusé',
             default => 'Inconnu',
@@ -57,6 +59,7 @@ class DebourseChantierParent extends Model
     {
         return match($this->statut) {
             self::STATUT_BROUILLON => 'badge-warning',
+            self::STATUT_SOUMIS => 'badge-info',
             self::STATUT_VALIDE => 'badge-success',
             self::STATUT_REFUSE => 'badge-danger',
             default => 'badge-secondary',

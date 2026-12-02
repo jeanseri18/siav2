@@ -108,6 +108,18 @@
                 </div>
                 
                 <div class="app-card-body">
+                    @if($demandeCotation->fournisseurs->where('repondu', true)->count() > 0)
+                    <div class="app-alert app-alert-info mb-3">
+                        <div class="app-alert-icon"><i class="fas fa-info-circle"></i></div>
+                        <div class="app-alert-content">
+                            <div class="app-alert-text">
+                                Des réponses fournisseurs sont déjà enregistrées. Elles seront <strong>conservées</strong>
+                                pour les fournisseurs que vous laissez sélectionnés. Retirer un fournisseur de la liste
+                                efface définitivement sa réponse.
+                            </div>
+                        </div>
+                    </div>
+                    @endif
                     <form action="{{ route('demande-cotations.update', $demandeCotation) }}" method="POST" class="app-form">
                         @csrf
                         @method('PUT')
@@ -154,9 +166,10 @@
                                     </label>
                                     <select class="app-form-select @error('demande_achat_id') is-invalid @enderror" 
                                         id="demande_achat_id" name="demande_achat_id">
-                                        <option value="">-- Sélectionner une demande --</option>
+                                        <option value="">-- Sélectionner une DA validée disponible --</option>
                                         @foreach($demandesAchat as $demande)
-                                            <option value="{{ $demande->id }}" 
+                                            <option value="{{ $demande->id }}"
+                                                data-objet="{{ \App\Support\ObjetDemande::depuisDa($demande) }}"
                                                 {{ old('demande_achat_id', $demandeCotation->demande_achat_id) == $demande->id ? 'selected' : '' }}>
                                                 {{ $demande->reference }} ({{ $demande->date_demande->format('d/m/Y') }})
                                             </option>
@@ -167,7 +180,26 @@
                                             <strong>{{ $message }}</strong>
                                         </span>
                                     @enderror
-                                    <div class="app-form-text">Demande d'achat liée (optionnel)</div>
+                                    <div class="app-form-text">Uniquement les DA validées n’ayant pas encore servi à créer une DC (sauf celle déjà liée)</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="app-form-row">
+                            <div class="app-form-col">
+                                <div class="app-form-group">
+                                    <label for="objet_demande" class="app-form-label">
+                                        <i class="fas fa-tag me-2"></i>Objet de la demande <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="text" class="app-form-control @error('objet_demande') is-invalid @enderror"
+                                        id="objet_demande" name="objet_demande" maxlength="500" required
+                                        value="{{ old('objet_demande', $demandeCotation->objet_demande ?: \App\Support\ObjetDemande::depuisDc($demandeCotation)) }}"
+                                        placeholder="Ex. : Achat matériels électriques">
+                                    @error('objet_demande')
+                                        <span class="invalid-feedback" role="alert">
+                                            <strong>{{ $message }}</strong>
+                                        </span>
+                                    @enderror
                                 </div>
                             </div>
                         </div>
@@ -229,7 +261,7 @@
                                         <strong>{{ $message }}</strong>
                                     </span>
                                 @enderror
-                                <div class="app-form-text mt-2">Sélectionner un ou plusieurs fournisseurs à consulter</div>
+                                <div class="app-form-text mt-2">Sélectionner un ou plusieurs fournisseurs à consulter. Ne retirez un fournisseur que s’il ne doit plus être consulté.</div>
                             </div>
                         </div>
                         
@@ -262,7 +294,7 @@
                                         <tr>
                                             <td>
                                                 <select class="app-form-select article-select" name="article_id[]" onchange="fillArticleInfo(this)">
-                                                    <option value="">-- Sélectionner un article --</option>
+                                                    <option value="">— Prestation / hors stock —</option>
                                                     @foreach($articles as $article)
                                                         <option value="{{ $article->id }}" data-unite="{{ $article->unite_mesure }}" 
                                                             data-designation="{{ $article->nom }}" data-reference="{{ $article->reference }}"
@@ -321,7 +353,7 @@
     <tr>
         <td>
             <select class="app-form-select article-select" name="article_id[]" onchange="fillArticleInfo(this)">
-                <option value="">-- Sélectionner un article --</option>
+                <option value="">— Prestation / hors stock —</option>
                 @foreach($articles as $article)
                     <option value="{{ $article->id }}" data-unite="{{ $article->unite_mesure }}" 
                         data-designation="{{ $article->nom }}" data-reference="{{ $article->reference }}">
@@ -372,7 +404,8 @@ function fillArticleInfo(selectElement) {
         row.querySelector('.article-reference').value = reference || '';
     } else {
         row.querySelector('.designation').value = '';
-        row.querySelector('.unite-mesure').value = '';
+        row.querySelector('.designation').placeholder = 'Ex. Transport voyages de gravier';
+        row.querySelector('.unite-mesure').value = 'Forfait';
         row.querySelector('.article-reference').value = '';
     }
 }

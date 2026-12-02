@@ -14,9 +14,11 @@
         <div class="app-card-header">
             <h2 class="app-card-title"><i class="fas fa-filter me-2"></i>Filtres</h2>
             <div class="app-card-actions">
+@if(auth()->user()->hasPermission('banque.mouvements.create'))
                 <a href="{{ route('banque.mouvements.create') }}" class="app-btn app-btn-outline-primary app-btn-sm">
                     <i class="fas fa-plus me-2"></i>Renseigner une opération
                 </a>
+                @endif
                 <a href="{{ route('banque.rapprochement.index') }}" class="app-btn app-btn-outline-warning app-btn-sm">
                     <i class="fas fa-check-double me-2"></i>Rapprochement
                 </a>

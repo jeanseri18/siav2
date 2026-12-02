@@ -37,14 +37,14 @@
                     <select name="categorie_id" id="categorie_id" class="app-form-select" required>
                         <option value="">-- Sélectionner une catégorie --</option>
                         @foreach($categories as $categorie)
-                            <option value="{{ $categorie->id }}">{{ $categorie->nom }}</option>
+                            <option value="{{ $categorie->id }}" @selected(old('categorie_id', $categorieId ?? null) == $categorie->id)>{{ $categorie->nom }}</option>
                         @endforeach
                     </select>
                     <div class="app-form-text">Catégorie parente de cette sous-catégorie</div>
                 </div>
                 
                 <div class="app-card-footer">
-                    <a href="{{ route('sous_categories.index') }}" class="app-btn app-btn-secondary">
+                    <a href="{{ route('sous_categories.index', isset($categorieId) && $categorieId ? ['categorie_id' => $categorieId] : []) }}" class="app-btn app-btn-secondary">
                         <i class="fas fa-arrow-left me-2"></i>Annuler
                     </a>
                     <button type="submit" class="app-btn app-btn-primary">

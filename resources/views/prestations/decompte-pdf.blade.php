@@ -209,9 +209,9 @@
         .decompte-paiement-table th,
         .decompte-paiement-table td {
             border: 1px solid #000;
-            padding: 6px 8px;
+            padding: 5px 4px;
             text-align: center;
-            font-size: 11.5px;
+            font-size: 9.5px;
             vertical-align: middle;
         }
         .decompte-paiement-table thead th {
@@ -306,31 +306,51 @@
         'montant' => $fmt($fiche['travaux_supplementaires']),
     ];
 
+    $fmtDeduction = function ($amount) use ($fmt) {
+        $amount = (float) $amount;
+        if ($amount <= 0) {
+            return $fmt(0);
+        }
+
+        return '- '.$fmt($amount);
+    };
+
     $bodyLines[] = ['type' => 'section', 'libelle' => '3. RETENUES :'];
     $bodyLines[] = [
         'type' => 'full',
         'libelle' => 'Retenue de garantie ' . $fmt($fiche['taux_garantie'], 0) . '%',
         'unite' => 'Ff',
         'quantite' => '1',
-        'prix_unitaire' => $fmt($fiche['retenue']['montant']),
-        'montant' => $fmt($fiche['retenue']['montant']),
+        'prix_unitaire' => $fmtDeduction($fiche['retenue']['montant']),
+        'montant' => $fmtDeduction($fiche['retenue']['montant']),
     ];
     $bodyLines[] = [
         'type' => 'amount_only',
         'libelle' => 'Pénalités (Mals façons)',
-        'montant' => $fmt($fiche['montant_penalites']),
+        'montant' => $fmtDeduction($fiche['montant_penalites']),
     ];
-    $bodyLines[] = [
-        'type' => 'amount_only',
-        'libelle' => 'PPSI',
-        'montant' => $fmt($fiche['montant_ppsi']),
-    ];
+    if ((float) ($fiche['taux_ppsi'] ?? 0) > 0 || (float) ($fiche['montant_ppsi'] ?? 0) > 0) {
+        $bodyLines[] = [
+            'type' => 'full',
+            'libelle' => 'PPSI '.$fmt($fiche['taux_ppsi'] ?? 2, 0).'%',
+            'unite' => 'Ff',
+            'quantite' => '1',
+            'prix_unitaire' => $fmtDeduction($fiche['montant_ppsi']),
+            'montant' => $fmtDeduction($fiche['montant_ppsi']),
+        ];
+    } else {
+        $bodyLines[] = [
+            'type' => 'amount_only',
+            'libelle' => 'PPSI',
+            'montant' => $fmt(0),
+        ];
+    }
 
     $bodyLines[] = ['type' => 'section', 'libelle' => '4. RECUPERATION AVANCES APPRO :'];
     $bodyLines[] = [
         'type' => 'amount_only',
         'libelle' => 'Récupération Avance Diverses',
-        'montant' => $fmt($fiche['montant_recuperation_avances']),
+        'montant' => $fmtDeduction($fiche['montant_recuperation_avances']),
     ];
 @endphp
 
@@ -395,6 +415,7 @@
         </td>
         <td class="col-35">
             <div class="info-line">DATE DEBUT : {{ $fiche['date_debut'] }}</div>
+            <div class="info-line">DATE FIN : {{ $fiche['date_fin'] ?? '—' }}</div>
             <div class="info-line">DELAI D'EXECUTION : {{ $fiche['delai_execution'] }}</div>
             <div class="info-line">% RETENUE DE GARANTIE : {{ $fmt($fiche['taux_garantie'], 0) }}%</div>
         </td>
@@ -491,6 +512,7 @@
             <td colspan="3" class="totals-label">TOTAL HT à régler</td>
             <td class="text-right bold totals-value">{{ $fmt($fiche['total_ht_regler']) }}</td>
         </tr>
+        @if((float) ($fiche['taux_tva'] ?? 0) > 0)
         <tr class="totals-row">
             <td colspan="3" class="totals-left-empty"></td>
             <td colspan="3" class="totals-label">TVA {{ $fmt($fiche['taux_tva'], 0) }}%</td>
@@ -501,6 +523,7 @@
             <td colspan="3" class="totals-label">TOTAL Net TTC à régler</td>
             <td class="text-right bold totals-value">{{ $fmt($fiche['total_net_ttc'], 1) }}</td>
         </tr>
+        @endif
     </tbody>
 </table>
 
@@ -509,16 +532,20 @@
     <thead>
         <tr>
             <th>Mode de paiement</th>
+            <th>Moyen de règlement</th>
             <th>Total décomptes perçus</th>
             <th>Total retenue de garantie</th>
+            <th>Total PPSI</th>
             <th>Reste à percevoir</th>
         </tr>
     </thead>
     <tbody>
         <tr>
-            <td>{{ $fiche['mode_paiement'] }}</td>
+            <td>{{ $fiche['mode_paiement'] ?: '—' }}</td>
+            <td>{{ $fiche['moyen_reglement'] ?: '—' }}</td>
             <td>{{ $fmt($fiche['total_decomptes_percus']) }}</td>
             <td>{{ $fmt($fiche['total_retenue_garantie']) }}</td>
+            <td>{{ $fmt($fiche['total_ppsi'] ?? 0) }}</td>
             <td>{{ $fmt($fiche['reste_a_percevoir']) }}</td>
         </tr>
     </tbody>

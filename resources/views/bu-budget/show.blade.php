@@ -44,12 +44,70 @@
     <div class="app-card mb-3">
         <div class="app-card-header">
             <h2 class="app-card-title"><i class="fas fa-file-excel me-2"></i>Budget Prévisionnel - Entreprise SIA</h2>
-            <div class="app-card-actions">
+            <div class="app-card-actions d-flex flex-wrap gap-2 align-items-center">
+                <span class="app-badge {{ $budget->statut_badge_class }} app-badge-pill">{{ $budget->statut_label }}</span>
                 <span class="app-badge app-badge-info app-badge-pill">BU: {{ session('selected_bu') }}</span>
+                @if($budget->isEnCours() && auth()->user()->hasPermission('bu-budget.valider'))
+                <form method="POST" action="{{ route('bu-budget.valider', $budget) }}" class="d-inline"
+                      onsubmit="return confirm('Valider le budget {{ $budget->annee }} ?\nIl ne sera plus modifiable sans une révision budgétaire (RAF → DG).');">
+                    @csrf
+                    <button type="submit" class="app-btn app-btn-success app-btn-sm">
+                        <i class="fas fa-check me-1"></i>Valider le budget {{ $budget->annee }}
+                    </button>
+                </form>
+                @endif
                 <a href="{{ route('bu-budget.index') }}" class="app-btn app-btn-secondary app-btn-sm">Retour</a>
             </div>
         </div>
         <div class="app-card-body">
+            @if($budget->isNonDebute())
+            <div class="app-alert app-alert-secondary mb-3">
+                <div class="app-alert-icon"><i class="fas fa-hourglass-start"></i></div>
+                <div class="app-alert-content">
+                    <div class="app-alert-text">
+                        Budget <strong>non débuté</strong> (année {{ $budget->annee }} pas encore entamée).
+                        Vous pouvez préparer les lignes ; le statut passera automatiquement à
+                        <strong>En cours</strong> au 1<sup>er</sup> janvier {{ $budget->annee }}.
+                        La validation DG n'est possible qu'une fois le budget en cours.
+                    </div>
+                </div>
+            </div>
+            @elseif($budget->isEnCours())
+            <div class="app-alert app-alert-info mb-3">
+                <div class="app-alert-icon"><i class="fas fa-info-circle"></i></div>
+                <div class="app-alert-content">
+                    <div class="app-alert-text">
+                        Budget <strong>en cours</strong> : vous pouvez saisir / modifier les lignes.
+                        @if(auth()->user()->hasPermission('bu-budget.valider'))
+                        Quand le budget est prêt, cliquez sur <strong>Valider le budget {{ $budget->annee }}</strong> (réservé au DG).
+                        @else
+                        La validation est réservée au <strong>DG</strong> (bouton « Valider » sur cette page ou dans la liste Budget BU → Actions).
+                        @endif
+                    </div>
+                </div>
+            </div>
+            @elseif(! $editable)
+            <div class="app-alert app-alert-warning mb-3">
+                <div class="app-alert-icon"><i class="fas fa-lock"></i></div>
+                <div class="app-alert-content">
+                    <div class="app-alert-text">
+                        Budget <strong>validé</strong> : consultation seule.
+                        Toute modification doit passer par une <strong>révision budgétaire</strong> (demande RAF → acceptation DG).
+                    </div>
+                </div>
+            </div>
+            @elseif($budget->isValide() && $revisionAcceptee)
+            <div class="app-alert app-alert-info mb-3">
+                <div class="app-alert-icon"><i class="fas fa-sync-alt"></i></div>
+                <div class="app-alert-content">
+                    <div class="app-alert-text">
+                        Mode <strong>révision budgétaire</strong> ouvert (accepté par le DG).
+                        Modifiez les lignes puis clôturez la révision depuis la liste des budgets.
+                    </div>
+                </div>
+            </div>
+            @endif
+
             <ul class="nav nav-tabs" role="tablist">
                 @php
                     $tabs = [
@@ -639,4 +697,18 @@
 </script>
 @endpush
 @endif
+
+@unless($editable)
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.app-fade-in form').forEach(function (form) {
+        form.querySelectorAll('input, select, textarea, button[type="submit"]').forEach(function (el) {
+            el.disabled = true;
+        });
+    });
+});
+</script>
+@endpush
+@endunless
 @endsection

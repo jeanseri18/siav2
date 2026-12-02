@@ -16,10 +16,14 @@
                 <i class="fas fa-money-check-alt me-2"></i>Liste des Modes de Paiement
             </h2>
             <div class="app-card-actions">
+                @if(auth()->user()->hasPermission('modes_de_paiement.export.pdf'))
                 <x-export-pdf-button :route="route('liste.export.pdf', 'modes_de_paiement')" />
+                @endif
+                @if(auth()->user()->hasPermission('modes_de_paiement.create'))
                 <a href="{{ route('modes_de_paiement.create') }}" class="app-btn app-btn-primary app-btn-icon">
                     <i class="fas fa-plus"></i> Ajouter un mode de paiement
                 </a>
+                @endif
             </div>
         </div>
 
@@ -66,6 +70,7 @@
                                         </a>
                                     </li>
                                     <li><hr class="dropdown-divider"></li>
+                                    @if(auth()->user()->hasPermission('modes_de_paiement.destroy'))
                                     <li>
                                         <form action="{{ route('modes_de_paiement.destroy', $modeDePaiement) }}" method="POST" class="delete-form">
                                             @csrf
@@ -75,6 +80,7 @@
                                             </button>
                                         </form>
                                     </li>
+                                    @endif
                                 </ul>
                             </div>
                         </td>

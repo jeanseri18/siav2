@@ -81,6 +81,14 @@
                                 <span class="text-muted">Non</span>
                             @endif
                         </dd>
+                        <dt class="col-sm-4 app-text-muted">TVA 18 %</dt>
+                        <dd class="col-sm-8">
+                            @if($artisan->assujetti_tva)
+                                <span class="badge bg-success">Soumis</span>
+                            @else
+                                <span class="text-muted">Non soumis</span>
+                            @endif
+                        </dd>
                     </dl>
                 </div>
             </div>

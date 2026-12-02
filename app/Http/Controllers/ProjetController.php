@@ -100,6 +100,13 @@ class ProjetController extends Controller
             'quartier_id' => 'nullable|exists:quartiers,id',
             'secteur_id' => 'nullable|exists:secteurs,id'
         ]);
+
+        if (! User::peutEtreAffecte($request->filled('chef_projet_id') ? (int) $request->chef_projet_id : null)
+            || ! User::peutEtreAffecte($request->filled('conducteur_travaux_id') ? (int) $request->conducteur_travaux_id : null)) {
+            return redirect()->back()
+                ->withInput()
+                ->withErrors(['chef_projet_id' => 'Un employé inactif ne peut pas être affecté au projet.']);
+        }
         
         $lastReference = \App\Models\Reference::where('nom', 'Code Projet')
             ->latest('created_at')
@@ -175,9 +182,15 @@ class ProjetController extends Controller
         $secteurs = SecteurActivite::all();
         $buCourante = BU::find($id_bu);
 
-        // Récupérer les employés pour les sélecteurs
-        $chefsProjet = User::chefsProjets()->actifs()->get();
-        $conducteursTravaux = User::conducteursTravaux()->actifs()->get();
+        // Récupérer les employés actifs pour les sélecteurs (l'affecté actuel reste visible s'il est inactif)
+        $chefsProjet = User::completerSiDejaAffecte(
+            User::chefsProjets()->actifs()->orderBy('nom')->orderBy('prenom')->get(),
+            $projet->chef_projet_id ? (int) $projet->chef_projet_id : null
+        );
+        $conducteursTravaux = User::completerSiDejaAffecte(
+            User::conducteursTravaux()->actifs()->orderBy('nom')->orderBy('prenom')->get(),
+            $projet->conducteur_travaux_id ? (int) $projet->conducteur_travaux_id : null
+        );
         
         // Récupérer les données de localisation
         $pays = Pays::all();
@@ -213,6 +226,18 @@ class ProjetController extends Controller
             'quartier_id' => 'nullable|exists:quartiers,id',
             'secteur_id' => 'nullable|exists:secteurs,id'
         ]);
+
+        if (! User::peutEtreAffecte(
+            $request->filled('chef_projet_id') ? (int) $request->chef_projet_id : null,
+            $projet->chef_projet_id ? (int) $projet->chef_projet_id : null
+        ) || ! User::peutEtreAffecte(
+            $request->filled('conducteur_travaux_id') ? (int) $request->conducteur_travaux_id : null,
+            $projet->conducteur_travaux_id ? (int) $projet->conducteur_travaux_id : null
+        )) {
+            return redirect()->back()
+                ->withInput()
+                ->withErrors(['chef_projet_id' => 'Un employé inactif ne peut pas être affecté au projet.']);
+        }
 
         // Préparer les données avec updated_by (dates projet gérées par les contrats)
         $data = $request->except(['hastva', 'tva_achat', 'date_creation', 'date_debut', 'date_fin']);

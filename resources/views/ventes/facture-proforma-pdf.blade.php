@@ -71,17 +71,21 @@ $logoSrc = $pdfBranding['logo_src'] ?? null;
 $client = $vente->client;
 $fmt = fn ($value, $decimals = 0) => number_format((float) $value, $decimals, ',', ' ');
 
-$numeroProforma = 'FP' . $vente->created_at->format('mY') . '-' . str_pad((string) $vente->id, 5, '0', STR_PAD_LEFT);
+$estFactureVente = ! empty($factureVente);
+$numeroProforma = $estFactureVente
+    ? ($vente->facture_numero ?: ('FV'.$vente->created_at->format('YmdHis')))
+    : ('FP'.$vente->created_at->format('mY').'-'.str_pad((string) $vente->id, 5, '0', STR_PAD_LEFT));
+$titreDocument = $estFactureVente ? 'FACTURE DE VENTE' : 'FACTURE PROFORMA';
 $nomClient = $vente->nom_client ?: ($client?->nom_raison_sociale ?? '—');
 $adresseBp = $client?->boite_postale ?? '';
 $adresseRue = $client?->adresse_localisation ?? '';
 $telClient = $client?->telephone ?? '—';
 $aLivrerA = $nomClient;
-if (filled($vente->commentaire)) {
-    $aLivrerA = trim((string) preg_replace('/^A\s*livrer\s*[àa]\s*:\s*/iu', '', trim($vente->commentaire)));
-}
+$commentaireFacture = trim((string) ($vente->commentaire ?? ''));
 
-$dateFacture = $vente->created_at->format('d/m/Y');
+$dateFacture = ($estFactureVente && $vente->facture_emise_at)
+    ? $vente->facture_emise_at->format('d/m/Y')
+    : $vente->created_at->format('d/m/Y');
 $delaiPaiementRaw = $client?->delai_paiement;
 $delaiJours = 30;
 if (filled($delaiPaiementRaw) && preg_match('/(\d+)/', (string) $delaiPaiementRaw, $matchDelaiPaiement)) {
@@ -130,17 +134,12 @@ if (filled($delaiPaiementRaw)) {
 }
 $reglement = $client?->mode_paiement ?? '—';
 $delaiLivraison = '—';
-if (filled($vente->devis?->commentaire)) {
-    $delaiLivraison = trim((string) $vente->devis->commentaire);
-} elseif (filled($vente->commentaire) && ! preg_match('/^A\s*livrer\s*[àa]\s*:/iu', trim((string) $vente->commentaire))) {
-    $delaiLivraison = trim((string) $vente->commentaire);
-}
 @endphp
 <!DOCTYPE html>
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <title>Facture Proforma {{ $numeroProforma }}</title>
+    <title>{{ $titreDocument }} {{ $numeroProforma }}</title>
     <style>
         @page { margin: 10mm 12mm; }
         body {
@@ -195,6 +194,11 @@ if (filled($vente->devis?->commentaire)) {
             vertical-align: middle;
         }
         .items-table thead th.col-left { text-align: left; }
+        .items-table thead th,
+        .items-table tbody td {
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
         .items-table tbody td {
             border-left: 1px solid #000;
             border-right: 1px solid #000;
@@ -204,6 +208,11 @@ if (filled($vente->devis?->commentaire)) {
             font-size: 10.5px;
             vertical-align: top;
         }
+        .items-table .col-ref {
+            width: 20%;
+            word-break: break-all;
+        }
+        .items-table .col-desc { width: 40%; }
         .items-table tbody tr.items-spacer td {
             height: 260px;
             padding: 0;
@@ -220,48 +229,29 @@ if (filled($vente->devis?->commentaire)) {
             margin: 0;
             vertical-align: top;
         }
-        .footer-section {
-            width: 100%;
-            border-collapse: collapse;
-            margin: 0;
-        }
-        .footer-section td {
-            vertical-align: top;
-            padding: 5px 7px;
-        }
-        .footer-terms {
-            font-size: 10.5px;
-            line-height: 1.7;
-            padding-right: 12px;
-        }
-        .footer-totals-wrap { text-align: right; padding-top: 0; vertical-align: top; }
-        .footer-totals-block {
-            width: 280px;
-            margin-left: auto;
-            text-align: left;
-        }
-        .footer-totals {
-            border-collapse: collapse;
-            font-size: 10.5px;
-        }
-        .footer-totals td {
+        .items-table tbody tr.bilan-row td {
             border: 1px solid #000;
             padding: 4px 7px;
             font-size: 10.5px;
+            vertical-align: middle;
+            height: auto;
         }
-        .footer-totals-top {
-            width: 185px;
-            margin-left: 95px;
-            margin-bottom: 5px;
+        .items-table tbody tr.bilan-row td.footer-terms {
+            border: none !important;
+            vertical-align: top;
+            font-size: 10.5px;
+            line-height: 1.7;
+            padding: 8px 10px 4px 2px !important;
         }
-        .footer-totals-bottom {
-            width: 280px;
+        .items-table tbody tr.bilan-sign td {
+            border: none !important;
+            padding: 0;
+            height: auto;
         }
-        .footer-totals .total-fcfa {
+        .items-table .total-fcfa {
             font-weight: bold;
             text-align: center;
             vertical-align: middle;
-            width: 95px;
         }
         .footer-closing {
             margin-top: 10px;
@@ -295,7 +285,7 @@ if (filled($vente->devis?->commentaire)) {
             @include('partials.pdf-logo', ['pdfBranding' => $pdfBranding ?? [], 'logoClass' => 'brand-logo', 'maxWidth' => 210, 'maxHeight' => 100])
         </td>
         <td width="40%" valign="top" align="right" style="text-align: right;">
-            <div class="doc-title">FACTURE PROFORMA</div>
+            <div class="doc-title">{{ $titreDocument }}</div>
             <div class="doc-numero">N° {{ $numeroProforma }}</div>
         </td>
     </tr>
@@ -343,6 +333,17 @@ if (filled($vente->devis?->commentaire)) {
     </tr>
 </table>
 
+@if(filled($vente->description) || $commentaireFacture !== '')
+    <div style="margin: 8px 0 10px; font-size: 11px; line-height: 1.45;">
+        @if(filled($vente->description))
+            <div><b>Description :</b> {{ $vente->description }}</div>
+        @endif
+        @if($commentaireFacture !== '')
+            <div><b>Commentaire :</b> {{ $commentaireFacture }}</div>
+        @endif
+    </div>
+@endif
+
 {{-- Tableau articles + pied (sans espace) --}}
 <table class="invoice-bottom-wrap" cellspacing="0" cellpadding="0">
     <tr>
@@ -350,8 +351,8 @@ if (filled($vente->devis?->commentaire)) {
             <table class="items-table" cellspacing="0" cellpadding="0">
                 <thead>
                     <tr>
-                        <th width="12%" class="col-left">Référence</th>
-                        <th width="48%" class="col-left">Description</th>
+                        <th class="col-left col-ref">Référence</th>
+                        <th class="col-left col-desc">Description</th>
                         <th width="14%">PU HT</th>
                         <th width="12%">Quantité</th>
                         <th width="14%">Montant HT</th>
@@ -360,8 +361,8 @@ if (filled($vente->devis?->commentaire)) {
                 <tbody>
                     @foreach($lignes as $ligne)
                         <tr>
-                            <td class="text-left">{{ $ligne['reference'] }}</td>
-                            <td class="text-left">{{ $ligne['description'] }}</td>
+                            <td class="text-left col-ref">{{ $ligne['reference'] }}</td>
+                            <td class="text-left col-desc">{{ $ligne['description'] }}</td>
                             <td class="col-num">{{ $fmt($ligne['pu_ht']) }}</td>
                             <td class="col-num">{{ $fmt($ligne['quantite'], 1) }}</td>
                             <td class="col-num">{{ $fmt($ligne['montant_ht']) }}</td>
@@ -370,58 +371,44 @@ if (filled($vente->devis?->commentaire)) {
                     <tr class="items-spacer">
                         <td>&nbsp;</td><td></td><td></td><td></td><td></td>
                     </tr>
-                </tbody>
-            </table>
-        </td>
-    </tr>
-    <tr>
-        <td>
-            <table class="footer-section" cellspacing="0" cellpadding="0">
-                <tr>
-                    <td width="58%" class="footer-terms">
-                        <b>Échéance :</b> {{ $echeanceLibelle }}<br>
-                        <b>Eloignement :</b> {{ $eloignementPct }}%<br>
-                        <b>Montant HT + Eloignement :</b><br>
-                        <b>Règlement :</b> {{ $reglement }}<br>
-                        <b>Delai de livraison :</b> {{ $delaiLivraison }}
-                    </td>
-                    <td width="42%" class="footer-totals-wrap">
-                        <div class="footer-totals-block">
-                            <table class="footer-totals footer-totals-top" cellspacing="0" cellpadding="0">
-                                <tr>
-                                    <td style="width: 50%;">FCFA HT</td>
-                                    <td class="text-right" style="width: 50%;">{{ $fmt($totalHt) }}</td>
-                                </tr>
-                                <tr>
-                                    <td>{{ $eloignementPct }}%</td>
-                                    <td class="text-right">{{ $fmt($montantEloignement) }}</td>
-                                </tr>
-                                <tr>
-                                    <td>FCFA HT</td>
-                                    <td class="text-right">{{ $fmt($totalHtAvecEloignement) }}</td>
-                                </tr>
-                            </table>
-                            <table class="footer-totals footer-totals-bottom" cellspacing="0" cellpadding="0">
-                                <tr>
-                                    <td rowspan="2" class="total-fcfa">TOTAL FCFA</td>
-                                    <td style="width: 92px;">TVA 18%</td>
-                                    <td class="text-right" style="width: 93px;">{{ $fmt($tva) }}</td>
-                                </tr>
-                                <tr>
-                                    <td class="bold">TTC</td>
-                                    <td class="text-right bold">{{ $fmt($totalTtc) }}</td>
-                                </tr>
-                            </table>
+                    <tr class="bilan-row">
+                        <td colspan="2" rowspan="7" class="footer-terms">
+                            <b>Échéance :</b> {{ $echeanceLibelle }}<br>
+                            <b>Règlement :</b> {{ $reglement }}<br>
+                            <b>Delai de livraison :</b> {{ $delaiLivraison }}
                             <div class="footer-closing">
-                                <b><u><i>Arrêter la présente facture proforma à la somme de :</i></u></b><br>
+                                <b><u><i>Arrêter la présente {{ $estFactureVente ? 'facture' : 'facture proforma' }} à la somme de :</i></u></b><br>
                                 <span class="footer-closing-amount">{{ $montantEnLettres }}</span>
                             </div>
-                            <div class="footer-signature">
-                                <u>Le Gérant</u>
-                            </div>
-                        </div>
-                    </td>
-                </tr>
+                        </td>
+                        <td colspan="2">Montant HT (FCFA)</td>
+                        <td class="col-num">{{ $fmt($totalHt) }}</td>
+                    </tr>
+                    <tr class="bilan-row">
+                        <td colspan="2">Eloignement : {{ $eloignementPct }}%</td>
+                        <td class="col-num">{{ $fmt($montantEloignement) }}</td>
+                    </tr>
+                    <tr class="bilan-row">
+                        <td colspan="2">Montant HT + Eloignement</td>
+                        <td class="col-num">{{ $fmt($totalHtAvecEloignement) }}</td>
+                    </tr>
+                    <tr class="bilan-row">
+                        <td colspan="2" class="bold">Montant Total</td>
+                        <td class="col-num bold">{{ $fmt($totalTtc) }}</td>
+                    </tr>
+                    <tr class="bilan-row">
+                        <td rowspan="2" class="total-fcfa">TOTAL FCFA</td>
+                        <td>TVA 18%</td>
+                        <td class="col-num">{{ $fmt($tva) }}</td>
+                    </tr>
+                    <tr class="bilan-row">
+                        <td class="bold">TTC</td>
+                        <td class="col-num bold">{{ $fmt($totalTtc) }}</td>
+                    </tr>
+                    <tr class="bilan-sign">
+                        <td colspan="3" class="footer-signature"><u>Le Gérant</u></td>
+                    </tr>
+                </tbody>
             </table>
         </td>
     </tr>

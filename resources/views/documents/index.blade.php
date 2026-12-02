@@ -65,8 +65,8 @@
                                     <button class="app-btn app-btn-secondary app-btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Actions</button>
                                     <ul class="dropdown-menu dropdown-menu-end">
                                         <li>
-                                            <a class="dropdown-item" href="{{ asset('storage/' . $document->chemin) }}" target="_blank" rel="noopener">
-                                                <i class="fas fa-eye me-2"></i>Voir le fichier
+                                            <a class="dropdown-item" href="{{ route('documents.download', $document) }}" download>
+                                                <i class="fas fa-download me-2"></i>Télécharger
                                             </a>
                                         </li>
                                         @if(auth()->user()->hasPermission('documents.destroy'))

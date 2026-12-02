@@ -77,7 +77,7 @@
                                     <label for="quantite" class="form-label">Quantité</label>
                                     <input type="number" class="form-control @error('quantite') is-invalid @enderror" 
                                            id="quantite" name="quantite" value="{{ old('quantite', $ligne->quantite) }}" 
-                                           step="0.01" min="0" required>
+                                           step="0.0001" min="0" required>
                                     @error('quantite')
                                         <div class="invalid-feedback">{{ $message }}</div>
                                     @enderror

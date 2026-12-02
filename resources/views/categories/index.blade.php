@@ -66,6 +66,18 @@
                                 <div class="dropdown">
                                     <button class="app-btn app-btn-secondary app-btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Actions</button>
                                     <ul class="dropdown-menu dropdown-menu-end">
+                                        @if(auth()->user()->hasPermission('categories.edit') || auth()->user()->hasPermission('categories.update'))
+                                        <li>
+                                            <a class="dropdown-item" href="{{ route('categories.edit', $category->id) }}">
+                                                <i class="fas fa-edit me-2"></i>Modifier
+                                            </a>
+                                        </li>
+                                        @endif
+                                        <li>
+                                            <a class="dropdown-item" href="{{ route('sous_categories.index', ['categorie_id' => $category->id]) }}">
+                                                <i class="fas fa-sitemap me-2"></i>Afficher les sous-catégories
+                                            </a>
+                                        </li>
                                          @if(auth()->user()->hasPermission('categories.destroy'))
                                         <li>
                                             <form action="{{ route('categories.destroy', $category->id) }}" method="POST" class="delete-form">

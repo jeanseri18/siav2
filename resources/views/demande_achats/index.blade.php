@@ -19,7 +19,7 @@
             <div class="app-card text-center">
                 <div class="app-card-body">
                     <i class="fas fa-shopping-cart fa-2x text-primary mb-3"></i>
-                    <h3 class="app-card-title">{{ $demandes->count() }}</h3>
+                    <h3 class="app-card-title">{{ ($all ?? $demandes)->count() }}</h3>
                     <p class="text-muted mb-0">Total des demandes</p>
                 </div>
             </div>
@@ -28,7 +28,7 @@
             <div class="app-card text-center">
                 <div class="app-card-body">
                     <i class="fas fa-clock fa-2x text-warning mb-3"></i>
-                    <h3 class="app-card-title">{{ $demandes->where('statut', 'en attente')->count() }}</h3>
+                    <h3 class="app-card-title">{{ ($all ?? $demandes)->where('statut', 'en attente')->count() }}</h3>
                     <p class="text-muted mb-0">En attente</p>
                 </div>
             </div>
@@ -37,7 +37,7 @@
             <div class="app-card text-center">
                 <div class="app-card-body">
                     <i class="fas fa-check-circle fa-2x text-success mb-3"></i>
-                    <h3 class="app-card-title">{{ $demandes->where('statut', 'approuvée')->count() }}</h3>
+                    <h3 class="app-card-title">{{ ($all ?? $demandes)->where('statut', 'approuvée')->count() }}</h3>
                     <p class="text-muted mb-0">Approuvées</p>
                 </div>
             </div>
@@ -46,7 +46,7 @@
             <div class="app-card text-center">
                 <div class="app-card-body">
                     <i class="fas fa-exclamation-circle fa-2x text-danger mb-3"></i>
-                    <h3 class="app-card-title">{{ $demandes->where('priorite', 'urgente')->count() }}</h3>
+                    <h3 class="app-card-title">{{ ($all ?? $demandes)->where('priorite', 'urgente')->count() }}</h3>
                     <p class="text-muted mb-0">Urgentes</p>
                 </div>
             </div>
@@ -89,10 +89,17 @@
         @endif
         
         <div class="app-card-body app-table-responsive">
+            @include('partials.stock-statut-tabs', [
+                'ongletCourant' => $onglet ?? 'en_cours',
+                'routeName' => 'demande-achats.index',
+                'counts' => $counts ?? [],
+            ])
             <table id="demandeTable" class="app-table display">
                 <thead>
                     <tr>
                         <th>Référence</th>
+                        <th>Demande d'approvisionnement</th>
+                        <th>Objet de la demande</th>
                         <th>Date</th>
                         <th>Projet</th>
                         <th>Priorité</th>
@@ -110,16 +117,34 @@
                                     <i class="fas fa-file-invoice text-primary"></i>
                                 </div>
                                 <a href="{{ route('demande-achats.show', $demande) }}" class="app-fw-bold text-decoration-none">{{ $demande->reference }}</a>
+                                @if($demande->lignes->contains(fn ($l) => $l->article_id === null))
+                                    <span class="app-badge app-badge-secondary app-badge-pill">Hors stock</span>
+                                @endif
                             </div>
                         </td>
+                        <td>
+                            @if($demande->demandeApprovisionnement)
+                                <a href="{{ route('demande-approvisionnements.show', $demande->demandeApprovisionnement) }}">{{ $demande->demandeApprovisionnement->reference }}</a>
+                            @else
+                                —
+                            @endif
+                        </td>
+                        <td>{{ \App\Support\ObjetDemande::depuisDa($demande) ?: '—' }}</td>
                         <td>{{ $demande->date_demande->format('d/m/Y') }}</td>
                         <td>
-                            @if($demande->projet)
+                            @php
+                                $libelleProjet = \App\Support\ImputationProjet::libelleAffiche(
+                                    $demande->projet_id,
+                                    $demande->projet_autre,
+                                    $demande->projet?->nom_projet
+                                );
+                            @endphp
+                            @if($libelleProjet !== '—')
                                 <div class="app-d-flex app-align-items-center app-gap-2">
                                     <div class="item-icon">
                                         <i class="fas fa-project-diagram text-info"></i>
                                     </div>
-                                    <span>{{ $demande->projet->nom_projet }}</span>
+                                    <span>{{ $libelleProjet }}</span>
                                 </div>
                             @else
                                 <span class="app-badge app-badge-light">N/A</span>
@@ -190,7 +215,7 @@
                                 }
                             @endphp
                             <span class="app-badge app-badge-{{ $statutClass }} app-badge-pill">
-                                <i class="fas fa-{{ $statutIcon }} me-1"></i> {{ ucfirst($demande->statut) }}
+                                <i class="fas fa-{{ $statutIcon }} me-1"></i> {{ $demande->statut === 'traitée' ? 'Terminée' : ucfirst($demande->statut) }}
                             </span>
                         </td>
                         <td>
@@ -210,7 +235,7 @@
                                         </a>
                                     </li>
                                     @endif
-                                    @if(auth()->user()->hasPermission('demande-achats.approuver'))
+                                    @if(auth()->user()->peutApprouverDemandeAchat())
                                     <li>
                                         <form action="{{ route('demande-achats.approve', $demande) }}" method="POST">
                                             @csrf
@@ -233,8 +258,29 @@
                                     </li>
                                     @endif
                                     @endif
-                                    @if($demande->statut == 'approuvée' && $demande->demande_cotations_count === 0)
-                                    @if(auth()->user()->hasPermission('demande-cotasion.create'))
+                                    @if($demande->statut === 'approuvée' && auth()->user()->peutValiderDemandeAchatDg())
+                                    <li>
+                                        <form action="{{ route('demande-achats.valider-dg', $demande) }}" method="POST">
+                                            @csrf
+                                            <button type="submit" class="dropdown-item text-primary" style="border: none; background: none; width: 100%; text-align: left;" onclick="return confirm('Valider cette approbation et passer la demande à Terminé ?')">
+                                                <i class="fas fa-stamp me-2"></i>Valider (DG)
+                                            </button>
+                                        </form>
+                                    </li>
+                                    @endif
+                                    @if(in_array($demande->statut, ['en attente', 'approuvée'], true) && auth()->user()->peutApprouverDemandeAchat())
+                                    <li>
+                                        <form action="{{ route('demande-achats.reject', $demande) }}" method="POST" onsubmit="var m = prompt('Motif du refus'); if (!m) { return false; } this.motif_rejet.value = m; return true;">
+                                            @csrf
+                                            <input type="hidden" name="motif_rejet" value="">
+                                            <button type="submit" class="dropdown-item text-danger" style="border: none; background: none; width: 100%; text-align: left;">
+                                                <i class="fas fa-times me-2"></i>Refuser
+                                            </button>
+                                        </form>
+                                    </li>
+                                    @endif
+                                    @if($demande->statut === 'traitée' && $demande->demande_cotations_count === 0)
+                                    @if(auth()->user()->hasPermission('demande-cotasion.create') || auth()->user()->hasPermission('demande-cotations.create'))
                                     <li>
                                         <a class="dropdown-item" href="{{ route('demande-cotations.create', ['demande_achat_id' => $demande->id]) }}">
                                             <i class="fas fa-file-invoice me-2"></i>Créer demande de cotation

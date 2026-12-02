@@ -12,7 +12,7 @@
     </div>
      
     <div class="dashboard-grid">
-        @if(auth()->user()->hasPermission('users.show'))
+        @if(auth()->user()->peutVoirUi('card.acces.users'))
         <a href="{{ route('users.index') }}" class="dashboard-card primary">
             <div class="card-icon">
                 <i class="fas fa-list"></i>
@@ -23,7 +23,7 @@
             </div>
         </a>
         @endif
-        @if(auth()->user()->hasPermission('users.create'))
+        @if(auth()->user()->peutVoirUi('card.acces.users_create'))
         <a href="{{ route('users.create') }}" class="dashboard-card success">
             <div class="card-icon">
                 <i class="fas fa-user-plus"></i>
@@ -34,9 +34,18 @@
             </div>
         </a>
         @endif
-        
-       
-      
+
+        @if(auth()->user()->role === 'admin' || auth()->user()->peutVoirUi('card.acces.roles') || auth()->user()->hasPermission('roles.index'))
+        <a href="{{ route('roles.index') }}" class="dashboard-card info">
+            <div class="card-icon">
+                <i class="fas fa-user-shield"></i>
+            </div>
+            <div class="card-content">
+                <h3>Rôles & Permissions</h3>
+                <p>Gérer les rôles et cocher leurs permissions</p>
+            </div>
+        </a>
+        @endif
     </div>
 </div>
 

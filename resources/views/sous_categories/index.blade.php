@@ -1,10 +1,15 @@
 @extends('layouts.app')
 
-@section('title', 'Liste des Sous-Catégories')
-@section('page-title', 'Liste des Sous-Catégories')
+@section('title', isset($categorie) && $categorie ? 'Sous-catégories — '.$categorie->nom : 'Liste des Sous-Catégories')
+@section('page-title', isset($categorie) && $categorie ? 'Sous-catégories — '.$categorie->nom : 'Liste des Sous-Catégories')
 
 @section('breadcrumb')
+@if(isset($categorie) && $categorie)
+<li class="breadcrumb-item"><a href="{{ route('categories.index') }}">Catégories</a></li>
+<li class="breadcrumb-item active">{{ $categorie->nom }}</li>
+@else
 <li class="breadcrumb-item active">Sous-Catégories</li>
+@endif
 @endsection
 
 @section('content')
@@ -13,12 +18,22 @@
     <div class="app-card">
         <div class="app-card-header">
             <h2 class="app-card-title">
-                <i class="fas fa-sitemap me-2"></i>Liste des Sous-Catégories
+                <i class="fas fa-sitemap me-2"></i>
+                @if(isset($categorie) && $categorie)
+                    Sous-catégories de « {{ $categorie->nom }} »
+                @else
+                    Liste des Sous-Catégories
+                @endif
             </h2>
             <div class="app-card-actions">
+                @if(isset($categorie) && $categorie)
+                <a href="{{ route('categories.index') }}" class="app-btn app-btn-outline-secondary app-btn-sm">
+                    <i class="fas fa-arrow-left me-1"></i> Retour aux catégories
+                </a>
+                @endif
                 <x-export-pdf-button :route="route('liste.export.pdf', 'sous_categories')" />
                  @if(auth()->user()->hasPermission('sous_categories.create'))
-                <a href="{{ route('sous_categories.create') }}" class="app-btn app-btn-primary app-btn-icon">
+                <a href="{{ route('sous_categories.create', isset($categorie) && $categorie ? ['categorie_id' => $categorie->id] : []) }}" class="app-btn app-btn-primary app-btn-icon">
                     <i class="fas fa-plus"></i> Ajouter une sous-catégorie
                 </a>
                 @endif
@@ -70,11 +85,21 @@
                             <div class="dropdown">
                                 <button class="app-btn app-btn-secondary app-btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Actions</button>
                                 <ul class="dropdown-menu dropdown-menu-end">
+                                    @if(auth()->user()->hasPermission('sous_categories.edit') || auth()->user()->hasPermission('sous_categories.update'))
+                                    <li>
+                                        <a class="dropdown-item" href="{{ route('sous_categories.edit', $sousCategorie->id) }}">
+                                            <i class="fas fa-edit me-2"></i>Modifier
+                                        </a>
+                                    </li>
+                                    @endif
                                     @if(auth()->user()->hasPermission('sous_categories.destroy'))
                                     <li>
                                         <form action="{{ route('sous_categories.destroy', $sousCategorie->id) }}" method="POST" class="delete-form">
                                             @csrf
                                             @method('DELETE')
+                                            @if(isset($categorie) && $categorie)
+                                            <input type="hidden" name="categorie_id" value="{{ $categorie->id }}">
+                                            @endif
                                             <button type="submit" class="dropdown-item text-danger delete-btn" style="border: none; background: none; width: 100%; text-align: left;">
                                                 <i class="fas fa-trash-alt me-2"></i>Supprimer
                                             </button>

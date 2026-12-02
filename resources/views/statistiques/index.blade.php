@@ -60,7 +60,7 @@
                 <i class="fas fa-undo"></i>
             </a>
         </form>
-    </div>
+        </div>
 
     {{-- Ligne haute : hero solde + résumé + actions --}}
     <div class="row g-3 mb-3">
@@ -69,7 +69,7 @@
                 <div class="dash-card__label">Solde caisse BU</div>
                 <div class="dash-hero__value {{ $soldeCaisse >= 0 ? '' : 'is-negative' }}">
                     {{ $fmt($soldeCaisse) }} <span>FCFA</span>
-                </div>
+    </div>
                 @if($articlesAlerte > 0)
                 <div class="dash-hero__alert">
                     <i class="fas fa-exclamation-triangle"></i> {{ $articlesAlerte }} alerte(s) stock
@@ -82,14 +82,14 @@
                             <button type="button" class="dash-pill btn-granularite active" data-granularite="month">Mensuel</button>
                             <button type="button" class="dash-pill btn-granularite" data-granularite="quarter">Trim.</button>
                             <button type="button" class="dash-pill btn-granularite" data-granularite="year">Annuel</button>
-                        </div>
-                    </div>
+            </div>
+                </div>
                     <div class="chart-box chart-box-hero">
                         <canvas id="chartEvolutionFinanciere"></canvas>
-                    </div>
+            </div>
                 </div>
             </div>
-        </div>
+                </div>
 
         <div class="col-xl-3 col-md-6">
             <div class="dash-card dash-summary h-100">
@@ -98,28 +98,28 @@
                     <div>
                         <div class="dash-summary__name">Entrées caisse</div>
                         <div class="dash-summary__hint">Revenus</div>
-                    </div>
+            </div>
                     <div class="dash-summary__amount is-up">{{ $fmt($summary['revenus_caisse']) }}</div>
-                </div>
+        </div>
                 <div class="dash-summary__item">
                     <div>
                         <div class="dash-summary__name">Sorties caisse</div>
                         <div class="dash-summary__hint">Dépenses</div>
-                    </div>
+    </div>
                     <div class="dash-summary__amount is-down">{{ $fmt($summary['depenses_caisse']) }}</div>
-                </div>
+    </div>
                 <div class="dash-summary__item">
                     <div>
                         <div class="dash-summary__name">Montant BC</div>
                         <div class="dash-summary__hint">{{ $fmt($summary['total_bon_commandes']) }} commandes</div>
-                    </div>
+            </div>
                     <div class="dash-summary__amount">{{ $fmt($summary['montant_bon_commandes']) }}</div>
                 </div>
                 <div class="dash-summary__item">
                     <div>
                         <div class="dash-summary__name">Montant contrats</div>
                         <div class="dash-summary__hint">{{ $fmt($summary['total_contrats']) }} contrats</div>
-                    </div>
+            </div>
                     <div class="dash-summary__amount">{{ $fmt($summary['montant_contrats']) }}</div>
                 </div>
             </div>
@@ -129,38 +129,50 @@
             <div class="dash-card h-100">
                 <div class="dash-card__label">Actions rapides</div>
                 <div class="dash-quick">
+                    @if(auth()->user()->hasPermission('projets.index') || auth()->user()->hasPermission('projets.show'))
                     <a href="{{ route('sublayouts_projet') }}" class="dash-quick__item">
                         <span class="dash-quick__icon"><i class="fas fa-project-diagram"></i></span>
                         <span>Projets</span>
                     </a>
+                    @endif
+                    @if(auth()->user()->hasPermission('articles.index') || auth()->user()->hasPermission('stock.show'))
                     <a href="{{ route('sublayouts_article') }}" class="dash-quick__item">
                         <span class="dash-quick__icon"><i class="fas fa-boxes"></i></span>
                         <span>Stock</span>
                     </a>
+                    @endif
+                    @if(auth()->user()->peutVoirTresorerie())
                     <a href="{{ route('sublayouts_tresorerie') }}" class="dash-quick__item">
                         <span class="dash-quick__icon"><i class="fas fa-wallet"></i></span>
                         <span>Trésorerie</span>
                     </a>
+                    @endif
+                    @if(auth()->user()->hasPermission('ventes.show') || auth()->user()->hasPermission('clients.index'))
                     <a href="{{ route('sublayouts_vente') }}" class="dash-quick__item">
                         <span class="dash-quick__icon"><i class="fas fa-shopping-cart"></i></span>
                         <span>Vente</span>
                     </a>
+                    @endif
+                    @if(auth()->user()->hasPermission('bon-commandes.index') || auth()->user()->hasPermission('bon-commandes.show'))
                     <a href="{{ route('bon-commandes.index') }}" class="dash-quick__item">
                         <span class="dash-quick__icon"><i class="fas fa-file-invoice"></i></span>
                         <span>BC</span>
                     </a>
+                    @endif
+                    @if(auth()->user()->hasPermission('config-global.index') || auth()->user()->hasPermission('references.index') || auth()->user()->hasPermission('pays.index'))
                     <a href="{{ route('sublayouts_until') }}" class="dash-quick__item">
                         <span class="dash-quick__icon"><i class="fas fa-ellipsis-h"></i></span>
                         <span>Plus</span>
                     </a>
-                </div>
+                    @endif
+            </div>
                 <div class="dash-card__label mt-4 mb-2">Évolution BC</div>
                 <div class="chart-box chart-box-sm">
                     <canvas id="chartEvolutionBc"></canvas>
                 </div>
             </div>
+            </div>
         </div>
-    </div>
 
     {{-- KPI chiffres --}}
     <div class="row g-3 mb-3">
@@ -171,9 +183,9 @@
                     <div class="dash-kpi__value" id="kpiBcCount">{{ $fmt($summary['total_bon_commandes']) }}</div>
                     <div class="dash-kpi__label">Bons de commande</div>
                     <div class="dash-kpi__sub">{{ $fmt($summary['montant_bon_commandes']) }} FCFA</div>
+            </div>
                 </div>
             </div>
-        </div>
         <div class="col-md-3 col-sm-6">
             <div class="dash-card dash-kpi">
                 <div class="dash-kpi__icon"><i class="fas fa-file-contract"></i></div>
@@ -203,8 +215,8 @@
                     <div class="dash-kpi__sub">{{ $summary['total_sous_categories'] }} sous-catégories</div>
                 </div>
             </div>
+            </div>
         </div>
-    </div>
 
     {{-- Répartitions --}}
     <div class="row g-3 mb-3">
@@ -212,7 +224,7 @@
             <div class="dash-card h-100">
                 <div class="dash-card__header">
                     <h3 class="dash-card__title">BC par fournisseur</h3>
-                </div>
+            </div>
                 <div class="chart-box chart-box-sm">
                     <canvas id="chartBcFournisseur"></canvas>
                 </div>
@@ -221,7 +233,7 @@
                     'columns' => ['label' => 'Fournisseur', 'total' => 'Nbre BC', 'montant' => 'Montant (FCFA)'],
                 ])
             </div>
-        </div>
+                </div>
         <div class="col-lg-6">
             <div class="dash-card h-100">
                 <div class="dash-card__header">
@@ -246,7 +258,7 @@
                 </div>
                 <div class="chart-box chart-box-sm">
                     <canvas id="chartProjetsClient"></canvas>
-                </div>
+            </div>
                 @include('statistiques.partials.kpi-table', [
                     'rows' => $charts['projetsParClient'],
                     'columns' => ['label' => 'Client', 'total' => 'Nbre projets'],
@@ -266,8 +278,8 @@
                     'columns' => ['label' => 'Client', 'total' => 'Nbre contrats', 'montant' => 'Montant (FCFA)'],
                 ])
             </div>
-        </div>
-    </div>
+                </div>
+            </div>
 
     <div class="row g-3 mb-3">
         <div class="col-lg-6">
@@ -288,24 +300,24 @@
             <div class="dash-card h-100">
                 <div class="dash-card__header">
                     <h3 class="dash-card__title">Catalogue articles</h3>
-                </div>
+    </div>
                 <div class="row g-3">
                     <div class="col-md-6">
                         <div class="dash-card__label">Sous-catégories</div>
                         <div class="chart-box chart-box-sm">
                             <canvas id="chartSousCategories"></canvas>
-                        </div>
-                    </div>
+                </div>
+                </div>
                     <div class="col-md-6">
                         <div class="dash-card__label">Articles par catégorie</div>
                         <div class="chart-box chart-box-sm">
                             <canvas id="chartArticlesCategorie"></canvas>
-                        </div>
-                    </div>
                 </div>
             </div>
         </div>
     </div>
+                            </div>
+        </div>
 </div>
 
 <style>
@@ -676,7 +688,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const bg = labels.map((_, i) => palette[i % palette.length] + (horizontal ? 'cc' : 'dd'));
         return new Chart(ctx, {
             type: 'bar',
-            data: {
+        data: {
                 labels: labels.map(l => truncateLabel(l, horizontal ? 32 : 18)),
                 datasets: [{
                     label,
@@ -688,30 +700,30 @@ document.addEventListener('DOMContentLoaded', function () {
                     borderSkipped: false,
                     maxBarThickness: horizontal ? 28 : 48,
                 }],
-            },
-            options: {
+        },
+        options: {
                 indexAxis: horizontal ? 'y' : 'x',
-                responsive: true,
-                maintainAspectRatio: false,
+            responsive: true,
+            maintainAspectRatio: false,
                 animation: { duration: 700, easing: 'easeOutQuart' },
-                plugins: {
+            plugins: {
                     legend: { display: false },
-                    tooltip: {
+                tooltip: {
                         backgroundColor: '#033d71',
                         padding: 12,
                         cornerRadius: 10,
-                        callbacks: {
+                    callbacks: {
                             title: (items) => labels[items[0]?.dataIndex] || '',
                             label: (ctx) => ctx.dataset.label + ' : ' + ctx.parsed[horizontal ? 'x' : 'y'],
                         },
                     },
-                },
-                scales: {
-                    x: {
+            },
+            scales: {
+                x: {
                         grid: { display: !horizontal, color: 'rgba(0,0,0,0.04)', drawBorder: false },
                         ticks: { font: { size: 11 } },
-                    },
-                    y: {
+                },
+                y: {
                         beginAtZero: true,
                         grid: { color: 'rgba(0,0,0,0.04)', drawBorder: false },
                         ticks: { font: { size: 11 } },
@@ -726,32 +738,32 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!ctx) return null;
         toggleEmpty(id, !hasData(data));
         return new Chart(ctx, {
-            type: 'doughnut',
-            data: {
+        type: 'doughnut',
+        data: {
                 labels: labels.map(l => truncateLabel(l, 24)),
-                datasets: [{
+            datasets: [{
                     data,
                     backgroundColor: labels.map((_, i) => palette[i % palette.length]),
                     borderColor: '#fff',
                     borderWidth: 3,
                     hoverOffset: 12,
                 }],
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
                 cutout: '68%',
                 animation: { animateRotate: true, duration: 800 },
-                plugins: {
-                    legend: {
-                        position: 'bottom',
+            plugins: {
+                legend: {
+                    position: 'bottom',
                         labels: { boxWidth: 10, font: { size: 11 }, padding: 12 },
-                    },
-                    tooltip: {
+                },
+                tooltip: {
                         backgroundColor: '#033d71',
                         padding: 12,
                         cornerRadius: 10,
-                        callbacks: {
+                    callbacks: {
                             title: (items) => labels[items[0]?.dataIndex] || '',
                         },
                     },
@@ -768,14 +780,14 @@ document.addEventListener('DOMContentLoaded', function () {
         return new Chart(ctx, {
             type: 'line',
             data: { labels, datasets },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
                 interaction: { mode: 'index', intersect: false },
                 animation: { duration: 800, easing: 'easeOutQuart' },
-                plugins: {
+            plugins: {
                     legend: { position: 'top', align: 'end' },
-                    tooltip: {
+                tooltip: {
                         backgroundColor: '#033d71',
                         padding: 12,
                         cornerRadius: 10,
@@ -786,8 +798,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 },
                 scales: {
                     x: { grid: { display: false }, ticks: { font: { size: 11 } } },
-                    y: {
-                        beginAtZero: true,
+                y: {
+                    beginAtZero: true,
                         grid: { color: 'rgba(0,0,0,0.04)', drawBorder: false },
                         ticks: moneyFormat ? {
                             callback: (v) => new Intl.NumberFormat('fr-FR', { notation: 'compact' }).format(v),
@@ -841,8 +853,8 @@ document.addEventListener('DOMContentLoaded', function () {
                         data: (json.entrees || []).map(Number),
                         borderColor: '#10b981',
                         backgroundColor: 'rgba(16, 185, 129, 0.12)',
-                        fill: true,
-                        tension: 0.4,
+                fill: true,
+                tension: 0.4,
                         pointRadius: 3,
                         pointBorderColor: '#10b981',
                         pointBackgroundColor: '#fff',
@@ -911,6 +923,6 @@ document.addEventListener('DOMContentLoaded', function () {
             .catch(() => {});
     }, 60000);
 });
-</script>
+    </script>
 @endpush
 @endsection

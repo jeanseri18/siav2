@@ -61,7 +61,9 @@ bpu            Evacuation des déblais                          m3     500     1
 
                         <div class="d-flex justify-content-between">
                             <a href="{{ route('bpu.index') }}" class="btn btn-secondary">Retour</a>
+                            @if(auth()->user()->hasPermission('import.create'))
                             <button type="submit" class="btn btn-primary">Importer</button>
+                            @endif
                         </div>
                     </form>
                 </div>

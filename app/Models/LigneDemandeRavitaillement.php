@@ -13,9 +13,13 @@ class LigneDemandeRavitaillement extends Model
         'quantite_demandee',
         'quantite_approuvee',
         'quantite_livree',
+        'quantite_recue',
+        'quantite_retournee',
+        'retour_valide',
         'commentaires',
         'demande_ravitaillement_id',
         'article_id',
+        'debourse_chantier_id',
         'unite_mesure_id'
     ];
     
@@ -43,7 +47,11 @@ class LigneDemandeRavitaillement extends Model
     {
         return $this->belongsTo(UniteMesure::class, 'unite_mesure_id');
     }
-    
+
+    public function debourseChantier(): BelongsTo
+    {
+        return $this->belongsTo(DebourseChantier::class, 'debourse_chantier_id');
+    }
 
     public function getQuantiteRestanteAttribute()
     {

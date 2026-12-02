@@ -148,10 +148,10 @@
                     <div class="app-form-row">
                         <div class="app-form-col">
                             <div class="app-form-group">
-                                <label for="telephone" class="app-form-label">
-                                    <i class="fas fa-phone me-2"></i>Téléphone <span class="text-danger">*</span>
+                                <label for="tel1" class="app-form-label">
+                                    <i class="fas fa-phone me-2"></i>Tél 1 <span class="text-danger">*</span>
                                 </label>
-                                <input type="tel" name="telephone" id="telephone" class="app-form-control" value="{{ old('telephone', $artisan->telephone) }}" required>
+                                <input type="tel" name="tel1" id="tel1" class="app-form-control" value="{{ old('tel1', $artisan->tel1) }}" required>
                             </div>
                         </div>
                         
@@ -179,7 +179,17 @@
                                 <i class="fas fa-shield-alt me-2"></i>PPSI (Protection et Prévention Sécurité Incendie)
                             </label>
                         </div>
-                        <div class="app-form-text">Cochez si l'artisan possède une certification PPSI</div>
+                        <div class="app-form-text">Si coché, une retenue PPSI de 2 % est prélevée sur chaque décompte.</div>
+                    </div>
+
+                    <div class="app-form-group">
+                        <div class="app-form-check">
+                            <input type="checkbox" name="assujetti_tva" id="assujetti_tva" class="app-form-check-input" value="1" {{ old('assujetti_tva', $artisan->assujetti_tva) ? 'checked' : '' }}>
+                            <label for="assujetti_tva" class="app-form-check-label">
+                                <i class="fas fa-percent me-2"></i>Soumis à la TVA 18 %
+                            </label>
+                        </div>
+                        <div class="app-form-text">Sans cette case, aucune TVA 18 % ne pourra être appliquée sur ses décomptes.</div>
                     </div>
                 </div>
                 

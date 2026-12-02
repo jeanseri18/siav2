@@ -65,6 +65,14 @@
                         </div>
                     </div>
 
+                    <div class="app-form-group">
+                        <label for="description" class="app-form-label">Description</label>
+                        <textarea name="description" id="description" class="app-form-control @error('description') is-invalid @enderror" rows="3" placeholder="Décrivez l'objet du devis">{{ old('description', $devi->description) }}</textarea>
+                        @error('description')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                        @enderror
+                    </div>
+
                     <!-- Section Articles -->
                     <div class="app-card mt-4">
                         <div class="app-card-header">
@@ -160,6 +168,53 @@
     let noArticlesMessage = document.getElementById("no-articles-message");
     let articleIndex = 0;
 
+    function activerRechercheDesignation(select) {
+        if (!window.jQuery || !jQuery.fn.select2 || !select) {
+            return;
+        }
+        const $select = jQuery(select);
+        if ($select.data('select2')) {
+            return;
+        }
+        $select.select2({
+            width: '100%',
+            dropdownAutoWidth: true,
+            dropdownParent: jQuery(document.body),
+            placeholder: 'Saisir la désignation…',
+            allowClear: true,
+            language: {
+                noResults: function () { return 'Aucune désignation correspondante'; },
+                searching: function () { return 'Recherche…'; }
+            }
+        });
+        $select.on('select2:select select2:clear', function () {
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    }
+
+    document.getElementById('devisForm').addEventListener('submit', function (event) {
+        const selects = this.querySelectorAll('select.article-select');
+        for (const select of selects) {
+            if (!select.value) {
+                event.preventDefault();
+                if (window.jQuery && jQuery(select).data('select2')) {
+                    jQuery(select).select2('open');
+                }
+                return;
+            }
+        }
+    });
+
+    function retirerRechercheDesignation(select) {
+        if (!window.jQuery || !select) {
+            return;
+        }
+        const $select = jQuery(select);
+        if ($select.data('select2')) {
+            $select.select2('destroy');
+        }
+    }
+
     // Gestion de la sélection du client pour remplir automatiquement les champs
     document.getElementById('client_id').addEventListener('change', function() {
         const clientId = this.value;
@@ -200,10 +255,10 @@
                     <div class="col-md-3">
                         <div class="app-form-group">
                             <label class="app-form-label">
-                                <i class="fas fa-box me-2"></i>Article
+                                <i class="fas fa-box me-2"></i>Désignation
                             </label>
-                            <select name="articles[${articleIndex}][id]" class="app-form-select article-select" required>
-                                <option value="">-- Sélectionner un article --</option>
+                            <select name="articles[${articleIndex}][id]" class="app-form-select article-select">
+                                <option value=""></option>
                                 ${articles.map(article => {
                                     let selected = selectedArticleId == article.id ? 'selected' : '';
                                     return `<option value="${article.id}" data-price="${article.cout_moyen_pondere || article.prix_unitaire}" data-unite="${article.unite_mesure ? article.unite_mesure.ref : 'Unité'}" ${selected}>${article.nom} - ${article.cout_moyen_pondere || article.prix_unitaire} FCFA HT</option>`;
@@ -262,6 +317,7 @@
 
         // Ajouter l'événement de suppression
         div.querySelector(".remove-article").addEventListener("click", function () {
+            retirerRechercheDesignation(select);
             div.remove();
             updateTotal();
             
@@ -281,7 +337,7 @@
 
         function updateSubtotal() {
             let selectedOption = select.options[select.selectedIndex];
-            let unite = selectedOption.dataset.unite || '-';
+            let unite = (selectedOption && selectedOption.dataset && selectedOption.dataset.unite) || '-';
             let price = parseFloat(priceInput.value) || 0;
             let quantity = parseInt(quantityInput.value) || 1;
             let remise = parseFloat(remiseInput.value) || 0;
@@ -296,7 +352,7 @@
 
         function fillDefaultPrice() {
             let selectedOption = select.options[select.selectedIndex];
-            let defaultPrice = parseFloat(selectedOption.dataset.price || 0);
+            let defaultPrice = parseFloat((selectedOption && selectedOption.dataset && selectedOption.dataset.price) || 0);
             if (defaultPrice > 0 && !priceInput.value) {
                 priceInput.value = defaultPrice;
                 updateSubtotal();
@@ -307,6 +363,7 @@
             fillDefaultPrice();
             updateSubtotal();
         });
+        activerRechercheDesignation(select);
         quantityInput.addEventListener("input", updateSubtotal);
         priceInput.addEventListener("input", updateSubtotal);
         remiseInput.addEventListener("input", updateSubtotal);

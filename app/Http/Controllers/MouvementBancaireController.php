@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Banque;
 use App\Models\MouvementBancaire;
 use App\Http\Controllers\Concerns\ExportsListPdf;
+use App\Support\PdfBranding;
+use Barryvdh\DomPDF\Facade\Pdf as PDF;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -23,18 +26,33 @@ class MouvementBancaireController extends Controller
         $banques = Banque::where('bu_id', $buId)->orderBy('nom')->get();
 
         $banqueId = $request->query('banque_id');
+        $type = $request->query('type');
+        $mode = $request->query('mode');
+        $statut = $request->query('statut'); // reel | previsionnel
+        $periode = $request->query('periode'); // semaine_derniere | mois_dernier | entre
+        $dateDebut = $request->query('date_debut');
+        $dateFin = $request->query('date_fin');
+
         $query = MouvementBancaire::with('banque')
             ->where('bu_id', $buId)
             ->orderByDesc('date_operation')
             ->orderByDesc('id');
 
-        if ($banqueId) {
-            $query->where('banque_id', $banqueId);
-        }
+        $this->applyMouvementFilters($query, $banqueId, $type, $mode, $statut, $periode, $dateDebut, $dateFin);
 
         $mouvements = $query->paginate(15)->withQueryString();
 
-        return view('banque.mouvements.index', compact('banques', 'banqueId', 'mouvements'));
+        return view('banque.mouvements.index', compact(
+            'banques',
+            'banqueId',
+            'type',
+            'mode',
+            'statut',
+            'periode',
+            'dateDebut',
+            'dateFin',
+            'mouvements'
+        ));
     }
 
     public function exportListePdf(Request $request)
@@ -45,14 +63,19 @@ class MouvementBancaireController extends Controller
         }
 
         $banqueId = $request->query('banque_id');
+        $type = $request->query('type');
+        $mode = $request->query('mode');
+        $statut = $request->query('statut');
+        $periode = $request->query('periode');
+        $dateDebut = $request->query('date_debut');
+        $dateFin = $request->query('date_fin');
+
         $query = MouvementBancaire::with('banque')
             ->where('bu_id', $buId)
             ->orderByDesc('date_operation')
             ->orderByDesc('id');
 
-        if ($banqueId) {
-            $query->where('banque_id', $banqueId);
-        }
+        $this->applyMouvementFilters($query, $banqueId, $type, $mode, $statut, $periode, $dateDebut, $dateFin);
 
         $mouvements = $query->get();
         $rows = [];
@@ -155,16 +178,32 @@ class MouvementBancaireController extends Controller
         return redirect()->route('banque.mouvements.index')->with('success', 'Mouvement bancaire ajouté avec succès.');
     }
 
+    public function show(MouvementBancaire $mouvementBancaire)
+    {
+        $this->assertMouvementAccessible($mouvementBancaire);
+        $mouvementBancaire->load('banque');
+
+        return view('banque.mouvements.show', compact('mouvementBancaire'));
+    }
+
+    public function pdf(MouvementBancaire $mouvementBancaire)
+    {
+        $this->assertMouvementAccessible($mouvementBancaire);
+        $mouvementBancaire->load('banque');
+
+        $pdfBranding = PdfBranding::forBu((int) $mouvementBancaire->bu_id);
+        $dateSlug = $mouvementBancaire->date_operation?->format('Ymd') ?? 'na';
+
+        $pdf = PDF::loadView('banque.mouvements.pdf', compact('mouvementBancaire', 'pdfBranding'))
+            ->setPaper('a4', 'portrait');
+
+        return $pdf->download('Mouvement_bancaire_'.$dateSlug.'_'.$mouvementBancaire->id.'.pdf');
+    }
+
     public function edit(MouvementBancaire $mouvementBancaire)
     {
+        $this->assertMouvementAccessible($mouvementBancaire);
         $buId = session('selected_bu');
-        if (! $buId) {
-            return redirect()->route('select.bu')->withErrors(['error' => 'Veuillez sélectionner un bus avant d\'accéder à cette page.']);
-        }
-
-        if ((int) $mouvementBancaire->bu_id !== (int) $buId) {
-            abort(404);
-        }
 
         $banques = Banque::where('bu_id', $buId)->orderBy('nom')->get();
 
@@ -173,34 +212,36 @@ class MouvementBancaireController extends Controller
 
     public function update(Request $request, MouvementBancaire $mouvementBancaire)
     {
-        $buId = session('selected_bu');
-        if (! $buId) {
-            return redirect()->route('select.bu')->withErrors(['error' => 'Veuillez sélectionner un bus avant d\'accéder à cette page.']);
-        }
+        $this->assertMouvementAccessible($mouvementBancaire);
+        $buId = (int) session('selected_bu');
 
-        if ((int) $mouvementBancaire->bu_id !== (int) $buId) {
-            abort(404);
-        }
-
-        $mouvementBancaire->update($this->validateAndAttributesForMouvement($request, (int) $buId, $mouvementBancaire));
+        $mouvementBancaire->update($this->validateAndAttributesForMouvement($request, $buId, $mouvementBancaire));
 
         return redirect()->route('banque.mouvements.index')->with('success', 'Mouvement bancaire modifié avec succès.');
     }
 
     public function destroy(MouvementBancaire $mouvementBancaire)
     {
+        $this->assertMouvementAccessible($mouvementBancaire);
+
+        $mouvementBancaire->delete();
+
+        return redirect()->route('banque.mouvements.index')->with('success', 'Mouvement bancaire supprimé.');
+    }
+
+    private function assertMouvementAccessible(MouvementBancaire $mouvementBancaire): void
+    {
         $buId = session('selected_bu');
         if (! $buId) {
-            return redirect()->route('select.bu')->withErrors(['error' => 'Veuillez sélectionner un bus avant d\'accéder à cette page.']);
+            throw new \Illuminate\Http\Exceptions\HttpResponseException(
+                redirect()->route('select.bu')
+                    ->withErrors(['error' => 'Veuillez sélectionner un bus avant d\'accéder à cette page.'])
+            );
         }
 
         if ((int) $mouvementBancaire->bu_id !== (int) $buId) {
             abort(404);
         }
-
-        $mouvementBancaire->delete();
-
-        return redirect()->route('banque.mouvements.index')->with('success', 'Mouvement bancaire supprimé.');
     }
 
     /**
@@ -331,5 +372,97 @@ class MouvementBancaireController extends Controller
             'sorties_reel' => $sortiesReel,
             'solde_reel' => $soldeReel,
         ];
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Builder<\App\Models\MouvementBancaire>  $query
+     */
+    private function applyMouvementFilters(
+        $query,
+        $banqueId,
+        $type,
+        $mode,
+        $statut,
+        $periode = null,
+        $dateDebut = null,
+        $dateFin = null
+    ): void {
+        if ($banqueId) {
+            $query->where('banque_id', $banqueId);
+        }
+
+        if (in_array($type, ['entree', 'sortie'], true)) {
+            $query->where('type', $type);
+        }
+
+        if (in_array($mode, ['virement', 'cheque', 'espece'], true)) {
+            $query->where('mode', $mode);
+        }
+
+        if ($statut === 'reel') {
+            $query->where('est_passe', true);
+        } elseif ($statut === 'previsionnel') {
+            $query->where('est_passe', false);
+        }
+
+        [$debut, $fin] = $this->resoudrePeriodeDates($periode, $dateDebut, $dateFin);
+
+        if ($debut) {
+            $query->whereDate('date_operation', '>=', $debut);
+        }
+        if ($fin) {
+            $query->whereDate('date_operation', '<=', $fin);
+        }
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string} dates Y-m-d
+     */
+    private function resoudrePeriodeDates($periode, $dateDebut, $dateFin): array
+    {
+        $periode = is_string($periode) ? $periode : '';
+
+        if ($periode === 'semaine_derniere') {
+            $debut = Carbon::now()->startOfWeek(Carbon::MONDAY)->subWeek();
+            $fin = (clone $debut)->endOfWeek(Carbon::SUNDAY);
+
+            return [$debut->toDateString(), $fin->toDateString()];
+        }
+
+        if ($periode === 'mois_dernier') {
+            $debut = Carbon::now()->subMonthNoOverflow()->startOfMonth();
+            $fin = Carbon::now()->subMonthNoOverflow()->endOfMonth();
+
+            return [$debut->toDateString(), $fin->toDateString()];
+        }
+
+        if ($periode === 'entre') {
+            $debut = $this->parseDateOrNull($dateDebut);
+            $fin = $this->parseDateOrNull($dateFin);
+
+            if ($debut && $fin && $debut->gt($fin)) {
+                [$debut, $fin] = [$fin, $debut];
+            }
+
+            return [
+                $debut?->toDateString(),
+                $fin?->toDateString(),
+            ];
+        }
+
+        return [null, null];
+    }
+
+    private function parseDateOrNull($value): ?Carbon
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($value)->startOfDay();
+        } catch (\Throwable) {
+            return null;
+        }
     }
 }

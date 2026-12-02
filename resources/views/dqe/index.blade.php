@@ -14,10 +14,21 @@
             <a href="{{ route('dqe.create', $contrat->id) }}" class="btn btn-primary">
                 <i class="fas fa-plus-circle"></i> Nouveau DQE
             </a>
-   
         </div>
         @endif
     </div>
+
+    @isset($bpuWorkflow)
+    <div class="alert {{ !empty($bpuDisponiblePourDqe) ? 'alert-success' : 'alert-warning' }} mb-3">
+        <strong>BPU contrat :</strong> {{ $bpuWorkflow->statut_label }}.
+        @if(!empty($bpuDisponiblePourDqe))
+            Les lignes BPU peuvent être montées sur un DQE.
+        @else
+            Les lignes BPU ne sont disponibles pour le DQE qu'après validation DG
+            (circuit : saisie → enregistrement RT → approbation RAF → validation DG).
+        @endif
+    </div>
+    @endisset
 
     @if(session('success'))
         <div class="alert alert-success">
@@ -33,8 +44,11 @@
                     <tr>
                         <th style="min-width: 120px;">Référence</th>
                         <th style="min-width: 120px;">Date de création</th>
+                        <th style="min-width: 90px; text-align: right;">Éloignement</th>
                         <th style="min-width: 130px; text-align: right;">Montant HT</th>
+                        <th style="min-width: 160px; text-align: right;">HT avec éloignement</th>
                         <th style="min-width: 130px; text-align: right;">Montant TTC</th>
+                        <th style="min-width: 160px; text-align: right;">TTC avec éloignement</th>
                         <th style="min-width: 100px; text-align: center;">Statut</th>
                         <th style="min-width: 200px;">Actions</th>
                     </tr>
@@ -50,8 +64,14 @@
                                 @endif
                             </td>
                             <td>{{ $dqe->created_at->format('d/m/Y') }}</td>
+                            <td style="text-align: right; white-space: nowrap;">
+                                @php $coefListe = $dqe->coefEloignementEffectif(); @endphp
+                                {{ $coefListe !== null ? number_format($coefListe, 2, ',', ' ').' %' : '—' }}
+                            </td>
                             <td style="text-align: right; white-space: nowrap;">{{ number_format($dqe->montant_total_ht, 2, ',', ' ') }} FCFA</td>
+                            <td style="text-align: right; white-space: nowrap;">{{ number_format($dqe->montantHtAvecEloignement(), 2, ',', ' ') }} FCFA</td>
                             <td style="text-align: right; white-space: nowrap;">{{ number_format($dqe->montant_total_ttc, 2, ',', ' ') }} FCFA</td>
+                            <td style="text-align: right; white-space: nowrap;">{{ number_format($dqe->montantTtcAvecEloignement(), 2, ',', ' ') }} FCFA</td>
                             <td style="text-align: center;">
                                 @if($dqe->statut == 'brouillon')
                                     <span class="badge bg-warning">Brouillon</span>
@@ -148,31 +168,61 @@
                                                 <i class="fas fa-calculator"></i> Générer
                                             </button>
                                             <ul class="dropdown-menu">
-
-                                            
                                                 <li>
+                                                    @if($dqe->has_ds)
+                                                        <span class="dropdown-item disabled text-muted">
+                                                            <i class="fas fa-cube"></i> Déboursé sec (déjà généré)
+                                                        </span>
+                                                    @else
                                                     <form action="{{ route('debourse-sec.generate', $dqe) }}" method="POST" class="d-inline">
                                                         @csrf
                                                         <button type="submit" class="dropdown-item">
                                                             <i class="fas fa-cube"></i> Déboursé sec
                                                         </button>
                                                     </form>
+                                                    @endif
                                                 </li>
                                                 <li>
+                                                    @if($dqe->has_fc)
+                                                        <span class="dropdown-item disabled text-muted">
+                                                            <i class="fas fa-tools"></i> Frais de chantier (déjà généré)
+                                                        </span>
+                                                    @else
                                                     <form action="{{ route('frais-chantier.generate', $dqe) }}" method="POST" class="d-inline">
                                                         @csrf
                                                         <button type="submit" class="dropdown-item">
                                                             <i class="fas fa-tools"></i> Frais de chantier
                                                         </button>
                                                     </form>
+                                                    @endif
                                                 </li>
                                                 <li>
+                                                    @if($dqe->has_fg)
+                                                        <span class="dropdown-item disabled text-muted">
+                                                            <i class="fas fa-hard-hat"></i> Frais généraux (déjà généré)
+                                                        </span>
+                                                    @else
                                                     <form action="{{ route('frais-generaux.generate', $dqe) }}" method="POST" class="d-inline">
                                                         @csrf
                                                         <button type="submit" class="dropdown-item">
                                                             <i class="fas fa-hard-hat"></i> Frais généraux
                                                         </button>
                                                     </form>
+                                                    @endif
+                                                </li>
+                                                <li>
+                                                    @if($dqe->has_dc)
+                                                        <span class="dropdown-item disabled text-muted">
+                                                            <i class="fas fa-truck-loading"></i> Déboursé chantier (déjà généré)
+                                                        </span>
+                                                    @else
+                                                    <form action="{{ route('debourse-chantier.generate', $dqe) }}" method="POST" class="d-inline">
+                                                        @csrf
+                                                        <button type="submit" class="dropdown-item">
+                                                            <i class="fas fa-truck-loading"></i> Déboursé chantier
+                                                        </button>
+                                                    </form>
+                                                    @endif
                                                 </li>
                                                 <li><hr class="dropdown-divider"></li>
                                                 <li>
@@ -197,6 +247,11 @@
                                         @endif
                                     @endif
                                      @if(auth()->user()->hasPermission('dqe.destroy'))
+                                        @if($dqe->has_ds || $dqe->has_fc || $dqe->has_fg || $dqe->has_dc)
+                                            <button type="button" class="btn btn-sm btn-secondary ms-1" disabled title="Supprimez d'abord les documents générés (DS/FC/FG/DC)">
+                                                <i class="fas fa-lock"></i> Supprimer
+                                            </button>
+                                        @else
                                     <form action="{{ route('dqe.destroy', $dqe->id) }}" method="POST" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer ce DQE ?');">
                                         @csrf
                                         @method('DELETE')
@@ -204,13 +259,14 @@
                                             <i class="fas fa-trash"></i> Supprimer
                                         </button>
                                     </form>
+                                        @endif
                                     @endif
                                 </div>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="text-center">Aucun DQE trouvé pour ce contrat.</td>
+                            <td colspan="9" class="text-center">Aucun DQE trouvé pour ce contrat.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -234,6 +290,11 @@
                 </div>
                 @endif
                 <div class="modal-body">
+                    @if(empty($bpuDisponiblePourDqe))
+                        <div class="alert alert-warning mb-0">
+                            Le BPU n'est pas encore validé par le DG. Impossible de générer un DQE depuis le BPU pour le moment.
+                        </div>
+                    @else
                     <div class="mb-3">
                         <p>Sélectionnez les éléments du BPU à inclure dans votre DQE :</p>
                     </div>
@@ -295,10 +356,11 @@
                             </div>
                         @endforeach
                     </div>
+                    @endif
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
-                    @if(auth()->user()->hasPermission('dqe.generate'))
+                    @if(!empty($bpuDisponiblePourDqe) && auth()->user()->hasPermission('dqe.generate'))
                     <button type="submit" class="btn btn-primary">Générer le DQE</button>
                     @endif
                 </div>

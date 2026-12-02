@@ -27,7 +27,13 @@ class Artisan extends Model {
         'tel1',
         'tel2',
         'mail',
-        'ppsi'
+        'ppsi',
+        'assujetti_tva',
+    ];
+
+    protected $casts = [
+        'ppsi' => 'boolean',
+        'assujetti_tva' => 'boolean',
     ];
 
     public function contrats() {

@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Models\BU;
 use App\Models\BUAssociat;
+use App\Models\Permission;
+use App\Support\PermissionTreeBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -111,6 +113,41 @@ class UserController extends Controller
         }
 
         return redirect()->route('users.index')->with('success', 'User updated successfully.');
+    }
+
+    // Show the individual permissions management page for a user
+    public function editPermissions($id)
+    {
+        $user = User::findOrFail($id);
+        $permissionTree = PermissionTreeBuilder::build();
+        $roleKey = User::normalizeRoleKey($user->role);
+        $rolePermissions = User::resolveRolePermissions($roleKey);
+        $individual = is_array($user->permissions) ? $user->permissions : [];
+
+        return view('users.permissions', compact('user', 'permissionTree', 'rolePermissions', 'individual'));
+    }
+
+    // Save the individual (extra) permissions for a user
+    public function updatePermissions(Request $request, $id)
+    {
+        $user = User::findOrFail($id);
+
+        $names = collect($request->input('permissions', []))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        // On ne conserve que les permissions supplémentaires (hors celles déjà héritées du rôle).
+        $roleKey = User::normalizeRoleKey($user->role);
+        $rolePermissions = User::resolveRolePermissions($roleKey);
+        $extra = array_values(array_diff($names, $rolePermissions));
+
+        $user->permissions = $extra;
+        $user->save();
+
+        return redirect()->route('users.permissions.edit', $user->id)
+            ->with('success', 'Permissions individuelles mises à jour.');
     }
 
     // Delete a user

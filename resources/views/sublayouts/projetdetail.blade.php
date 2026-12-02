@@ -8,28 +8,39 @@
                 </div>
                 <div class="project-details">
                     <h2 class="project-title-text">Projet Actuel {{ session('projet_nom') }}</h2>
-                    
-<div class="project-change-wrapper">
-                <form action="{{ route('projets.change') }}" method="POST" class="project-change-form">
-                    @csrf
-                    <div class="project-select-group">
-                        <label for="projet_id" class="project-select-label">
-                            <i class="fas fa-exchange-alt"></i> Changer de projet
-                        </label>
-                        <select name="projet_id" id="projet_id" class="project-select" onchange="this.form.submit()">
-                            <option value="">Sélectionner un projet</option>
-                            @if(isset($projets))
-                                @foreach($projets as $projet)
-                                    <option value="{{ $projet->id }}" {{ session('projet_id') == $projet->id ? 'selected' : '' }}>
-                                        {{ $projet->nom_projet }}
-                                    </option>
-                                @endforeach
-                            @endif
-                        </select>
+                    <div class="project-change-wrapper">
+                        <form action="{{ route('projets.change') }}" method="POST" class="project-change-form">
+                            @csrf
+                            <div class="project-select-group">
+                                <label for="projet_id" class="project-select-label">
+                                    <i class="fas fa-exchange-alt"></i> Changer de projet
+                                </label>
+                                <select name="projet_id" id="projet_id" class="project-select" onchange="this.form.submit()">
+                                    <option value="">Sélectionner un projet</option>
+                                    @if(isset($projets))
+                                        @foreach($projets as $projet)
+                                            <option value="{{ $projet->id }}" {{ session('projet_id') == $projet->id ? 'selected' : '' }}>
+                                                {{ $projet->nom_projet }}
+                                            </option>
+                                        @endforeach
+                                    @endif
+                                </select>
+                            </div>
+                        </form>
                     </div>
-                </form>
-            </div>                </div>
+                </div>
             </div>
+
+            @if(!empty($projectStats))
+            <div class="project-header-stats" title="Somme des contrats du projet">
+                @foreach($projectStats as $label => $value)
+                    <div class="project-header-stat">
+                        <span class="project-header-stat-label">{{ $label }}</span>
+                        <span class="project-header-stat-value {{ $value < 0 ? 'is-negative' : '' }}">{{ number_format($value, 0, ',', ' ') }}</span>
+                    </div>
+                @endforeach
+            </div>
+            @endif
             
             <div class="project-status-wrapper">
                 <span class="project-status-indicator active"></span>
@@ -225,16 +236,15 @@
 .project-header-card {
     background: var(--project-gradient-card);
     border-radius: var(--project-border-radius);
-    padding: 2rem;
+    padding: 1.1rem 1.25rem;
     box-shadow: var(--project-shadow-card);
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(260px, 320px) minmax(0, 1fr) auto;
     align-items: center;
-    justify-content: space-between;
     margin-bottom: 2rem;
     position: relative;
-    overflow: hidden;
-    flex-wrap: wrap;
-    gap: 1rem;
+    overflow: visible;
+    gap: 1.25rem 1.5rem;
 }
 
 .project-header-card::before {
@@ -249,8 +259,17 @@
 
 .project-info-wrapper {
     display: flex;
-    align-items: center;
-    gap: 1.5rem;
+    align-items: flex-start;
+    gap: 0.85rem;
+    min-width: 0;
+    max-width: 100%;
+    position: relative;
+    z-index: 2;
+}
+
+.project-details {
+    min-width: 0;
+    flex: 1;
 }
 
 .project-icon-wrapper {
@@ -262,10 +281,11 @@
 }
 
 .project-title-text {
-    font-size: 1.8rem;
+    font-size: 1rem;
     font-weight: 700;
     color: var(--project-primary-color);
-    margin: 0 0 0.5rem 0;
+    margin: 0 0 0.35rem 0;
+    line-height: 1.25;
 }
 
 .project-name-text {
@@ -274,10 +294,52 @@
     font-weight: 600;
 }
 
+.project-header-stats {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.45rem 0.75rem;
+    align-content: center;
+    position: relative;
+    z-index: 1;
+}
+
+.project-header-stat {
+    min-width: 0;
+    padding: 0.15rem 0.35rem 0.15rem 0;
+    border-left: 2px solid rgba(3, 61, 113, 0.12);
+    padding-left: 0.55rem;
+}
+
+.project-header-stat-label {
+    display: block;
+    font-size: 0.78rem;
+    line-height: 1.25;
+    color: #5c6770;
+    white-space: normal;
+}
+
+.project-header-stat-value {
+    display: block;
+    margin-top: 0.12rem;
+    font-size: 0.9rem;
+    line-height: 1.2;
+    font-weight: 700;
+    color: #033d71;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.project-header-stat-value.is-negative {
+    color: #dc3545;
+}
+
 .project-status-wrapper {
     display: flex;
     align-items: center;
     gap: 0.5rem;
+    flex-shrink: 0;
 }
 
 .project-status-indicator {
@@ -304,9 +366,9 @@
 
 /* Styles pour le changement de projet */
 .project-change-wrapper {
-    display: flex;
-    align-items: center;
-    min-width: 300px;
+    display: block;
+    width: 100%;
+    min-width: 0;
 }
 
 .project-change-form {
@@ -316,11 +378,12 @@
 .project-select-group {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.35rem;
+    min-width: 0;
 }
 
 .project-select-label {
-    font-size: 0.9rem;
+    font-size: 0.85rem;
     font-weight: 600;
     color: var(--project-primary-color);
     display: flex;
@@ -329,15 +392,19 @@
 }
 
 .project-select {
-    padding: 0.75rem 1rem;
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 0.55rem 0.75rem;
     border: 2px solid #e1e5e9;
     border-radius: 8px;
-    font-size: 1rem;
+    font-size: 0.9rem;
     background: white;
     color: var(--project-primary-color);
     transition: var(--project-transition);
     cursor: pointer;
-    min-width: 250px;
 }
 
 .project-select:focus {
@@ -533,18 +600,27 @@
     }
     
     .project-header-card {
-        flex-direction: column;
+        grid-template-columns: 1fr;
         gap: 1rem;
-        text-align: center;
+        text-align: left;
+    }
+
+    .project-info-wrapper {
+        max-width: none;
+        width: 100%;
+    }
+
+    .project-header-stats {
+        width: 100%;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        text-align: left;
     }
     
     .project-change-wrapper {
-        min-width: auto;
         width: 100%;
     }
     
     .project-select {
-        min-width: auto;
         width: 100%;
     }
     
@@ -566,31 +642,52 @@
 <div class="chrome-nav-section">
     <div class="chrome-tab-bar">
         <div class="chrome-tabs-container">
+            @if(auth()->user()->hasPermission('projets.show'))
             <div class="chrome-tab {{ request()->routeIs('projets.show') ? 'active' : '' }}">
                 <i class="fas fa-info-circle"></i>
                 <span>Détails</span>
-                <a href="{{ route('projets.show', ['projet' => session('projet_id')]) }}"></a>
+                <a href="{{ session('projet_id') ? route('projets.show', ['projet' => session('projet_id')]) : route('projets.index') }}"></a>
             </div>
+            @endif
+            @if(auth()->user()->hasPermission('contrats.index') || auth()->user()->hasPermission('contrats.show'))
             <div class="chrome-tab {{ request()->routeIs('contrats.*') ? 'active' : '' }}">
                 <i class="fas fa-handshake"></i>
                 <span>Contrats</span>
                 <a href="{{ route('contrats.index') }}"></a>
             </div>
+            @endif
+            @if(auth()->user()->hasPermission('documents.create') || auth()->user()->hasPermission('documents.index'))
             <div class="chrome-tab {{ request()->routeIs('documents.*') ? 'active' : '' }}">
                 <i class="fas fa-file-alt"></i>
                 <span>Documents</span>
                 <a href="{{ route('documents.index') }}"></a>
             </div>
+            @endif
+            @if(auth()->user()->hasPermission('stock.index') || auth()->user()->hasPermission('stock.show'))
             <div class="chrome-tab {{ request()->routeIs('stock.*') ? 'active' : '' }}">
                 <i class="fas fa-box"></i>
                 <span>Stock</span>
                 <a href="{{ route('stock.index') }}"></a>
             </div>
+            @endif
+            @if(auth()->user()->hasPermission('transferts.stock_projet') || auth()->user()->hasPermission('transferts.index'))
             <div class="chrome-tab {{ request()->routeIs('transferts.*') ? 'active' : '' }}">
                 <i class="fas fa-exchange-alt"></i>
                 <span>Transferts</span>
                 <a href="{{ route('transferts.index') }}"></a>
             </div>
+            @endif
+            @if(auth()->user()->hasPermission('rapports.index')
+                || auth()->user()->hasPermission('rapports-journaliers.index')
+                || auth()->user()->hasPermission('rapports-hebdomadaires.index')
+                || auth()->user()->hasPermission('rapports-journaliers.create')
+                || in_array(auth()->user()->role, ['admin', 'chef_chantier', 'conducteur_travaux', 'rt', 'dg', 'gestion_projets'], true))
+            <div class="chrome-tab {{ request()->routeIs('rapports.*') || request()->routeIs('rapports-journaliers.*') || request()->routeIs('rapports-hebdomadaires.*') ? 'active' : '' }}">
+                <i class="fas fa-clipboard-list"></i>
+                <span>Rapports</span>
+                <a href="{{ route('rapports.index') }}"></a>
+            </div>
+            @endif
         </div>
         <div class="chrome-contract-info">
             <span class="contract-name">{{ session('projet_nom') }}</span>

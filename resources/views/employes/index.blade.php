@@ -17,13 +17,17 @@
                 <i class="fas fa-users me-2"></i>Liste des Employés
             </h2>
             <div class="app-card-actions">
+                @if(auth()->user()->hasPermission('employes.export.pdf'))
                 <a href="{{ route('employes.export.pdf') }}" class="app-btn app-btn-outline-danger app-btn-sm" target="_blank" rel="noopener noreferrer">
                     <i class="fas fa-file-pdf me-2"></i>Voir PDF
                 </a>
+                @endif
+                @if(auth()->user()->hasPermission('employes.create'))
                 <a href="{{ route('employes.create') }}" class="app-btn app-btn-primary app-btn-icon">
                     <i class="fas fa-plus"></i>
                     Ajouter un employé
                 </a>
+                @endif
             </div>
         </div>
         
@@ -111,7 +115,7 @@
                             <td>
                                 @if($employe->date_embauche)
                                     {{ $employe->date_embauche->format('d/m/Y') }}
-                                    <br><small class="text-muted">{{ $employe->anciennete }} an(s)</small>
+                                    <br><small class="text-muted">{{ $employe->anciennete }}</small>
                                 @else
                                     -
                                 @endif
@@ -125,18 +129,23 @@
                                 <div class="dropdown">
                                     <button class="app-btn app-btn-secondary app-btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Actions</button>
                                     <ul class="dropdown-menu dropdown-menu-end">
+                                        @if(auth()->user()->hasPermission('employes.show'))
                                         <li>
                                             <a class="dropdown-item" href="{{ route('employes.show', $employe) }}">
                                                 <i class="fas fa-eye me-2"></i>Voir les détails
                                             </a>
                                         </li>
+                                        @endif
+                                        @if(auth()->user()->hasPermission('employes.edit'))
                                         <li>
                                             <a class="dropdown-item" href="{{ route('employes.edit', $employe) }}">
                                                 <i class="fas fa-edit me-2"></i>Modifier
                                             </a>
                                         </li>
+                                        @endif
                                         @if($employe->role !== 'admin')
                                         <li><hr class="dropdown-divider"></li>
+                                        @if(auth()->user()->hasPermission('employes.destroy'))
                                         <li>
                                             <form action="{{ route('employes.destroy', $employe) }}" method="POST" class="delete-form">
                                                 @csrf
@@ -146,6 +155,7 @@
                                                 </button>
                                             </form>
                                         </li>
+                                        @endif
                                         @endif
                                     </ul>
                                 </div>

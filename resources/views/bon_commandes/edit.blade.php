@@ -76,6 +76,21 @@
                                 <div class="app-form row">
                                     <div class="app-form col-6">
                                         <div class="app-form-group">
+                                            <label for="objet_demande" class="app-form-label">
+                                                <i class="fas fa-tag me-2"></i>Objet de la demande
+                                                <span class="text-danger">*</span>
+                                            </label>
+                                            <input type="text" class="app-form-control @error('objet_demande') is-invalid @enderror"
+                                                id="objet_demande" name="objet_demande" maxlength="500" required
+                                                value="{{ old('objet_demande', $bonCommande->objet_demande ?: \App\Support\ObjetDemande::depuisBc($bonCommande)) }}"
+                                                placeholder="Ex. : Achat matériels électriques">
+                                            @error('objet_demande')
+                                                <div class="invalid-feedback">{{ $message }}</div>
+                                            @enderror
+                                        </div>
+                                    </div>
+                                    <div class="app-form col-6">
+                                        <div class="app-form-group">
                                             <label for="demande_cotation_id" class="app-form-label">
                                                 <i class="fas fa-file-invoice me-2"></i>Demande de cotation
                                             </label>
@@ -95,6 +110,9 @@
                                             <div class="app-form-text">Demande de cotation liée</div>
                                         </div>
                                     </div>
+                                </div>
+
+                                <div class="app-form row">
                                     <div class="app-form col-6">
                                         <div class="app-form-group">
                                             <label for="fournisseur_id" class="app-form-label">
@@ -105,7 +123,9 @@
                                                 id="fournisseur_id" name="fournisseur_id" required>
                                                 <option value="">-- Sélectionner un fournisseur --</option>
                                                 @foreach($fournisseurs as $fournisseur)
-                                                    <option value="{{ $fournisseur->id }}" 
+                                                    <option value="{{ $fournisseur->id }}"
+                                                        data-taux-tva="{{ $tauxTvaParFournisseur[(string) $fournisseur->id] ?? 0 }}"
+                                                        data-regime="{{ $fournisseur->regime_imposition }}"
                                                         {{ old('fournisseur_id', $bonCommande->fournisseur_id) == $fournisseur->id ? 'selected' : '' }}>
                                                         {{ $fournisseur->nom }}   {{ $fournisseur->prenoms }}
                                                     </option>
@@ -129,12 +149,15 @@
                                             <select class="app-form-select @error('mode_reglement') is-invalid @enderror" 
                                                 id="mode_reglement" name="mode_reglement" required>
                                                 <option value="">-- Sélectionner un mode de règlement --</option>
+                                                @php $modeChoisi = (string) old('mode_reglement', $bonCommande->mode_reglement ?: ($prefill['mode_reglement'] ?? '')); @endphp
                                                 @foreach($modesPaiement ?? [] as $mode)
-                                                    <option value="{{ $mode->nom }}" 
-                                                        {{ old('mode_reglement', $bonCommande->mode_reglement) == $mode->nom ? 'selected' : '' }}>
+                                                    <option value="{{ $mode->nom }}" @selected(mb_strtolower($modeChoisi) === mb_strtolower((string) $mode->nom))>
                                                         {{ $mode->nom }}
                                                     </option>
                                                 @endforeach
+                                                @if($modeChoisi !== '' && ! ($modesPaiement ?? collect())->contains(fn ($mode) => mb_strtolower((string) $mode->nom) === mb_strtolower($modeChoisi)))
+                                                    <option value="{{ $modeChoisi }}" selected>{{ $modeChoisi }}</option>
+                                                @endif
                                             </select>
                                             @error('mode_reglement')
                                                 <div class="invalid-feedback">{{ $message }}</div>
@@ -150,12 +173,13 @@
                                             <select class="app-form-select @error('delai_reglement') is-invalid @enderror" 
                                                 id="delai_reglement" name="delai_reglement">
                                                 <option value="">-- Sélectionner un délai --</option>
-                                                <option value="0" {{ old('delai_reglement', $bonCommande->delai_reglement) == '0' ? 'selected' : '' }}>Comptant</option>
-                                                <option value="15" {{ old('delai_reglement', $bonCommande->delai_reglement) == '15' ? 'selected' : '' }}>15 jours</option>
-                                                <option value="30" {{ old('delai_reglement', $bonCommande->delai_reglement) == '30' ? 'selected' : '' }}>30 jours</option>
-                                                <option value="45" {{ old('delai_reglement', $bonCommande->delai_reglement) == '45' ? 'selected' : '' }}>45 jours</option>
-                                                <option value="60" {{ old('delai_reglement', $bonCommande->delai_reglement) == '60' ? 'selected' : '' }}>60 jours</option>
-                                                <option value="90" {{ old('delai_reglement', $bonCommande->delai_reglement) == '90' ? 'selected' : '' }}>90 jours</option>
+                                                @php $delaiChoisi = (string) old('delai_reglement', ($bonCommande->delai_reglement !== null && $bonCommande->delai_reglement !== '') ? $bonCommande->delai_reglement : ($prefill['delai_reglement'] ?? '')); @endphp
+                                                <option value="0" @selected($delaiChoisi === '0')>Comptant</option>
+                                                <option value="15" @selected($delaiChoisi === '15')>15 jours</option>
+                                                <option value="30" @selected($delaiChoisi === '30')>30 jours</option>
+                                                <option value="45" @selected($delaiChoisi === '45')>45 jours</option>
+                                                <option value="60" @selected($delaiChoisi === '60')>60 jours</option>
+                                                <option value="90" @selected($delaiChoisi === '90')>90 jours</option>
                                             </select>
                                             @error('delai_reglement')
                                                 <div class="invalid-feedback">{{ $message }}</div>
@@ -171,12 +195,15 @@
                                             <label for="projet_id" class="app-form-label">
                                                 <i class="fas fa-project-diagram me-2"></i>Projet
                                             </label>
+                                            @php
+                                                $projetBcChoisi = (string) old('projet_id', $bonCommande->projet_id ?: ($bonCommande->projet_autre ? 'autre' : ''));
+                                            @endphp
                                             <select class="app-form-select @error('projet_id') is-invalid @enderror" 
-                                                id="projet_id" name="projet_id">
+                                                id="projet_id" name="projet_id" onchange="toggleProjetAutreBc()">
                                                 <option value="">-- Sélectionner un projet --</option>
+                                                <option value="autre" @selected($projetBcChoisi === 'autre')>Hors projet / Autre</option>
                                                 @foreach($projets ?? [] as $projet)
-                                                    <option value="{{ $projet->id }}" 
-                                                        {{ old('projet_id', $bonCommande->projet_id) == $projet->id ? 'selected' : '' }}>
+                                                    <option value="{{ $projet->id }}" @selected($projetBcChoisi === (string) $projet->id)>
                                                         {{ $projet->nom_projet }}
                                                     </option>
                                                 @endforeach
@@ -184,7 +211,17 @@
                                             @error('projet_id')
                                                 <div class="invalid-feedback">{{ $message }}</div>
                                             @enderror
-                                            <div class="app-form-text">Projet auquel rattacher la commande</div>
+                                            <div id="projet_autre_wrap" class="mt-2" style="{{ $projetBcChoisi === 'autre' ? '' : 'display:none;' }}">
+                                                <label for="projet_autre" class="app-form-label">Désignation hors projet <span class="text-danger">*</span></label>
+                                                <input type="text" class="app-form-control @error('projet_autre') is-invalid @enderror"
+                                                    id="projet_autre" name="projet_autre" maxlength="255"
+                                                    value="{{ old('projet_autre', $bonCommande->projet_autre) }}"
+                                                    placeholder="Ex. : Transport matériaux, Siège SIA">
+                                                @error('projet_autre')
+                                                    <div class="invalid-feedback">{{ $message }}</div>
+                                                @enderror
+                                            </div>
+                                            <div class="app-form-text">Projet ou désignation hors projet</div>
                                         </div>
                                     </div>
                                     <div class="app-form col-6">
@@ -215,7 +252,7 @@
                                                 <option value="">-- Sélectionner une demande --</option>
                                                 @foreach($demandesAppro as $demande)
                                                     <option value="{{ $demande->id }}" 
-                                                        {{ old('demande_approvisionnement_id', $bonCommande->demande_approvisionnement_id) == $demande->id ? 'selected' : '' }}>
+                                                        @selected((string) old('demande_approvisionnement_id', $bonCommande->demande_approvisionnement_id ?: ($prefill['demande_approvisionnement_id'] ?? '')) === (string) $demande->id)>
                                                         {{ $demande->reference }} ({{ $demande->date_demande->format('d/m/Y') }})
                                                     </option>
                                                 @endforeach
@@ -236,7 +273,7 @@
                                                 <option value="">-- Sélectionner une demande --</option>
                                                 @foreach($demandesAchat as $demande)
                                                     <option value="{{ $demande->id }}" 
-                                                        {{ old('demande_achat_id', $bonCommande->demande_achat_id) == $demande->id ? 'selected' : '' }}>
+                                                        @selected((string) old('demande_achat_id', $bonCommande->demande_achat_id ?: ($prefill['demande_achat_id'] ?? '')) === (string) $demande->id)>
                                                         {{ $demande->reference }} ({{ $demande->date_demande->format('d/m/Y') }})
                                                     </option>
                                                 @endforeach
@@ -279,14 +316,15 @@
                                 <table class="app-table" id="articles_table">
                                     <thead>
                                         <tr>
-                                            <th style="width: 8%;">N° Ligne</th>
-                                            <th style="width: 12%;">Ref article</th>
-                                            <th style="width: 20%;">Article <span class="text-danger">*</span></th>
-                                            <th style="width: 10%;">Quantité <span class="text-danger">*</span></th>
-                                            <th style="width: 8%;">Unité</th>
+                                            <th style="width: 6%;">N° Ligne</th>
+                                            <th style="width: 10%;">Ref article</th>
+                                            <th style="width: 16%;">Article / Prestation</th>
+                                            <th style="width: 12%;">Désignation</th>
+                                            <th style="width: 8%;">Quantité <span class="text-danger">*</span></th>
+                                            <th style="width: 6%;">Unité</th>
                                             <th style="width: 10%;">Prix unitaire <span class="text-danger">*</span></th>
-                                            <th style="width: 8%;">% Remise</th>
-                                            <th style="width: 10%;">Montant HT</th>
+                                            <th style="width: 7%;">% Remise</th>
+                                            <th style="width: 9%;">Montant HT</th>
                                             <th style="width: 10%;">Commentaire</th>
                                             <th style="width: 4%;">Actions</th>
                                         </tr>
@@ -298,15 +336,16 @@
                                                 <span class="ligne-numero">{{ $index + 1 }}</span>
                                             </td>
                                             <td>
-                                                <span class="article-reference">{{ $ligne->article->reference ?? '-' }}</span>
+                                                <span class="article-reference">{{ $ligne->article?->reference ?? ($ligne->isPrestation() ? 'Prest.' : '-') }}</span>
                                             </td>
                                             <td>
-                                                <select class="app-form-select article-select" name="article_id[]" required onchange="updateArticleInfo(this)">
-                                                    <option value="">-- Sélectionner un article --</option>
+                                                <select class="app-form-select article-select" name="article_id[]" onchange="updateArticleInfo(this)">
+                                                    <option value="">— Prestation / hors stock —</option>
                                                     @foreach($articles as $article)
                                                         <option value="{{ $article->id }}" 
                                                             data-reference="{{ $article->reference }}" 
                                                             data-unite="{{ $article->uniteMesure->ref ?? 'Unité' }}"
+                                                            data-designation="{{ $article->nom }}"
                                                             {{ $ligne->article_id == $article->id ? 'selected' : '' }}>
                                                             {{ $article->reference }} - {{ $article->nom }}
                                                         </option>
@@ -314,11 +353,17 @@
                                                 </select>
                                             </td>
                                             <td>
+                                                <input type="text" class="app-form-control designation" name="designation[]"
+                                                    value="{{ $ligne->isPrestation() ? ($ligne->designation ?? '') : ($ligne->article?->nom ?? '') }}"
+                                                    @if(!$ligne->isPrestation()) readonly @endif
+                                                    placeholder="Ex. Transport voyages…">
+                                            </td>
+                                            <td>
                                                 <input type="number" class="app-form-control quantite" name="quantite[]" 
                                                     min="1" value="{{ $ligne->quantite }}" required oninput="calculerLigneTotal(this.closest('tr'))">
                                             </td>
                                             <td>
-                                                <span class="article-unite">{{ $ligne->article->uniteMesure->ref ?? '-' }}</span>
+                                                <span class="article-unite">{{ $ligne->article?->uniteMesure?->ref ?? ($ligne->isPrestation() ? 'Forfait' : '-') }}</span>
                                             </td>
                                             <td>
                                                 <input type="number" step="0.01" class="app-form-control prix_unitaire" 
@@ -346,30 +391,33 @@
                                     </tbody>
                                     <tfoot>
                                         <tr>
-                                            <td colspan="7" class="text-end app-fw-bold">Montant total HT :</td>
+                                            <td colspan="8" class="text-end app-fw-bold">Montant total HT :</td>
                                             <td class="app-fw-bold"><span id="montant_total_ht">{{ number_format($bonCommande->montant_total, 2) }}</span> FCFA</td>
                                             <td colspan="2"></td>
                                         </tr>
                                         <tr>
-                                            <td colspan="7" class="text-end app-fw-bold">Remise totale :</td>
+                                            <td colspan="8" class="text-end app-fw-bold">Remise totale :</td>
                                             <td class="app-fw-bold"><span id="remise_totale">0.00</span> FCFA</td>
                                             <td colspan="2"></td>
                                         </tr>
                                         <tr>
-                                            <td colspan="7" class="text-end app-fw-bold">Montant net HT :</td>
+                                            <td colspan="8" class="text-end app-fw-bold">Montant net HT :</td>
                                             <td class="app-fw-bold"><span id="montant_net_ht">{{ number_format($bonCommande->montant_total, 2) }}</span> FCFA</td>
                                             <td colspan="2"></td>
                                         </tr>
+                                        @php
+                                            $tauxTvaInitial = (float) ($tauxTvaParFournisseur[(string) old('fournisseur_id', $bonCommande->fournisseur_id)] ?? 0);
+                                        @endphp
                                         <tr>
-                                            <td colspan="7" class="text-end app-fw-bold">TVA (18%) :</td>
-                                            <td class="app-fw-bold"><span id="tva_montant">{{ number_format($bonCommande->montant_total * 0.18, 2) }}</span> FCFA</td>
+                                            <td colspan="8" class="text-end app-fw-bold"><span id="tva_libelle">TVA @if($tauxTvaInitial > 0)({{ rtrim(rtrim(number_format($tauxTvaInitial, 2, '.', ''), '0'), '.') }}%)@endif :</span></td>
+                                            <td class="app-fw-bold"><span id="tva_montant">{{ number_format($bonCommande->montant_total * ($tauxTvaInitial / 100), 2) }}</span> FCFA</td>
                                             <td colspan="2"></td>
                                         </tr>
                                         <tr class="table-active">
-                                            <td colspan="7" class="text-end app-fw-bold">
+                                            <td colspan="8" class="text-end app-fw-bold">
                                                 <i class="fas fa-calculator me-2"></i>Total TTC :
                                             </td>
-                                            <td class="app-fw-bold text-success h5"><span id="total_ttc">{{ number_format($bonCommande->montant_total * 1.18, 2) }}</span> FCFA</td>
+                                            <td class="app-fw-bold text-success h5"><span id="total_ttc">{{ number_format($bonCommande->montant_total * (1 + $tauxTvaInitial / 100), 2) }}</span> FCFA</td>
                                             <td colspan="2"></td>
                                         </tr>
                                     </tfoot>
@@ -402,16 +450,20 @@
             <span class="article-reference">-</span>
         </td>
         <td>
-            <select class="app-form-select article-select" name="article_id[]" required onchange="updateArticleInfo(this)">
-                <option value="">-- Sélectionner un article --</option>
+            <select class="app-form-select article-select" name="article_id[]" onchange="updateArticleInfo(this)">
+                <option value="">— Prestation / hors stock —</option>
                 @foreach($articles as $article)
                     <option value="{{ $article->id }}" 
                         data-reference="{{ $article->reference }}" 
-                        data-unite="{{ $article->uniteMesure->ref ?? 'Unité' }}">
+                        data-unite="{{ $article->uniteMesure->ref ?? 'Unité' }}"
+                        data-designation="{{ $article->nom }}">
                         {{ $article->reference }} - {{ $article->nom }}
                     </option>
                 @endforeach
             </select>
+        </td>
+        <td>
+            <input type="text" class="app-form-control designation" name="designation[]" placeholder="Ex. Transport voyages…">
         </td>
         <td>
             <input type="number" class="app-form-control quantite" name="quantite[]" 
@@ -444,6 +496,38 @@
 
 @push('scripts')
 <script>
+const tauxTvaParFournisseur = @json($tauxTvaParFournisseur ?? []);
+
+function toggleProjetAutreBc() {
+    const sel = document.getElementById('projet_id');
+    const wrap = document.getElementById('projet_autre_wrap');
+    const input = document.getElementById('projet_autre');
+    const autre = sel && sel.value === 'autre';
+    if (wrap) wrap.style.display = autre ? '' : 'none';
+    if (input) {
+        input.required = !!autre;
+        if (!autre) input.value = '';
+    }
+}
+
+function tauxTvaCourant() {
+    const sel = document.getElementById('fournisseur_id');
+    const opt = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
+    if (opt && opt.value && opt.dataset.tauxTva !== undefined) {
+        const depuisOption = parseFloat(opt.dataset.tauxTva);
+        return isNaN(depuisOption) ? 0 : depuisOption;
+    }
+    const id = sel ? String(sel.value || '') : '';
+    const taux = parseFloat(tauxTvaParFournisseur[id]);
+    return isNaN(taux) ? 0 : taux;
+}
+
+function libelleTva(taux) {
+    if (!taux) return 'TVA :';
+    const affiche = String(Math.round(taux * 100) / 100).replace(/\.0$/, '');
+    return 'TVA (' + affiche + '%) :';
+}
+
 // Fonction pour calculer le total d'une ligne
 function calculerLigneTotal(row) {
     const quantite = parseFloat(row.querySelector('.quantite').value) || 0;
@@ -478,13 +562,16 @@ function calculerMontantTotal() {
     });
     
     const montantNetHT = montantTotalHT - remiseTotale;
-    const tvaMontant = montantNetHT * 0.18; // TVA 18%
+    const taux = tauxTvaCourant();
+    const tvaMontant = montantNetHT * taux / 100;
     const totalTTC = montantNetHT + tvaMontant;
     
     // Mise à jour des affichages
     document.getElementById('montant_total_ht').textContent = montantTotalHT.toFixed(2);
     document.getElementById('remise_totale').textContent = remiseTotale.toFixed(2);
     document.getElementById('montant_net_ht').textContent = montantNetHT.toFixed(2);
+    const libelle = document.getElementById('tva_libelle');
+    if (libelle) libelle.textContent = libelleTva(taux);
     document.getElementById('tva_montant').textContent = tvaMontant.toFixed(2);
     document.getElementById('total_ttc').textContent = totalTTC.toFixed(2);
 }
@@ -493,16 +580,23 @@ function calculerMontantTotal() {
 function updateArticleInfo(select) {
     const row = select.closest('tr');
     const selectedOption = select.options[select.selectedIndex];
+    const designationEl = row.querySelector('.designation');
     
     if (selectedOption.value) {
-        const reference = selectedOption.getAttribute('data-reference');
-        const unite = selectedOption.getAttribute('data-unite');
-        
-        row.querySelector('.article-reference').textContent = reference || '-';
-        row.querySelector('.article-unite').textContent = unite || '-';
+        row.querySelector('.article-reference').textContent = selectedOption.getAttribute('data-reference') || '-';
+        row.querySelector('.article-unite').textContent = selectedOption.getAttribute('data-unite') || '-';
+        if (designationEl) {
+            designationEl.value = selectedOption.getAttribute('data-designation') || '';
+            designationEl.readOnly = true;
+        }
     } else {
-        row.querySelector('.article-reference').textContent = '-';
-        row.querySelector('.article-unite').textContent = '-';
+        row.querySelector('.article-reference').textContent = 'Prest.';
+        row.querySelector('.article-unite').textContent = 'Forfait';
+        if (designationEl) {
+            designationEl.value = '';
+            designationEl.readOnly = false;
+            designationEl.placeholder = 'Ex. Transport voyages de gravier';
+        }
     }
 }
 
@@ -547,7 +641,11 @@ function removeLine(button) {
 
 // Initialisation au chargement
 document.addEventListener('DOMContentLoaded', function() {
-    // Calculer les totaux initiaux
+    toggleProjetAutreBc();
+    const fournisseur = document.getElementById('fournisseur_id');
+    if (fournisseur) {
+        fournisseur.addEventListener('change', calculerMontantTotal);
+    }
     document.querySelectorAll('#articles_table tbody tr').forEach(row => {
         calculerLigneTotal(row);
     });

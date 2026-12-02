@@ -11,8 +11,13 @@ class Planning extends Model
 
     protected $fillable = [
         'id_contrat',
+        'planning_version_id',
         'id_souscategorie',
+        'id_categorie',
+        'id_rubrique',
+        'ordre',
         'nom_tache_planning',
+        'prestation_id',
         'date_debut',
         'date_fin',
         'statut'
@@ -28,9 +33,29 @@ class Planning extends Model
         return $this->belongsTo(Contrat::class, 'id_contrat');
     }
 
+    public function version()
+    {
+        return $this->belongsTo(PlanningVersion::class, 'planning_version_id');
+    }
+
     public function sousCategorie()
     {
         return $this->belongsTo(\App\Models\SousCategorieRubrique::class, 'id_souscategorie');
+    }
+
+    public function categorie()
+    {
+        return $this->belongsTo(CategorieRubrique::class, 'id_categorie');
+    }
+
+    public function rubrique()
+    {
+        return $this->belongsTo(Rubrique::class, 'id_rubrique');
+    }
+
+    public function prestation()
+    {
+        return $this->belongsTo(Prestation::class, 'prestation_id');
     }
 
     public function getStatutLibelleAttribute()
@@ -57,12 +82,15 @@ class Planning extends Model
         return $colors[$this->statut] ?? '#6c757d';
     }
 
-    // Calculer la durée en jours
+    /**
+     * Durée en jours ouvrables (hors dimanches et jours fériés).
+     */
     public function getDureeJoursAttribute()
     {
         if ($this->date_debut && $this->date_fin) {
-            return $this->date_debut->diffInDays($this->date_fin) + 1;
+            return JourFerie::compterJoursOuvrables($this->date_debut, $this->date_fin);
         }
+
         return 0;
     }
 }

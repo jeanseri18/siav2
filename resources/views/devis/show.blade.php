@@ -51,6 +51,12 @@
                             </div>
                             <div class="col-12">
                                 <div class="app-info-item">
+                                    <span class="app-info-label">Description :</span>
+                                    <span class="app-info-value">{{ $devi->description ?: '—' }}</span>
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <div class="app-info-item">
                                     <span class="app-info-label">Date de création :</span>
                                     <span class="app-info-value">{{ $devi->created_at->format('d/m/Y H:i') }}</span>
                                 </div>

@@ -127,6 +127,8 @@ return [
                 //CATEGORIE
                     'categories.index',
                     'categories.create',
+                    'categories.edit',
+                    'categories.update',
                     'categories.store',
                     //'categories.destroy',
 
@@ -199,10 +201,13 @@ return [
                     //'stock.destroy',
 
                 //------ achat
+                    'demande-achats.index',
                     'demande-achats.pdf',
                     'demande-achats.show',
                     'demande-achats.create',
+                    'demande-achats.store',
                     'demande-achats.edit',
+                    'demande-achats.update',
                     //'demande-achats.approuver',
                     //'demande-achats.destroy',
                     'demande-achats.reject',
@@ -211,6 +216,7 @@ return [
                     'bon-commandes.demande-achat',
 
                 //------ bon de commande
+                    'bon-commandes.index',
                     'bon-commandes.demande-achat',
                     //'bon-commandes.confirm',
                     'bon-commandes.edit',
@@ -233,6 +239,7 @@ return [
                     'ventes.facture',
 
                 //------ reception de commande
+                    'receptions.index',
                     'receptions.export.pdf',
                     'receptions.bon-livraison.pdf',
                     'receptions.history',
@@ -288,6 +295,7 @@ return [
                 //TRESORERIE -------
                 //-- DQE
                     'debourse-sec.generate',
+                    'debourse-sec.create',
                     'debourse-sec.index',
                     'frais-chantier.generate',
                     'frais-chantier.index',
@@ -308,6 +316,7 @@ return [
                     'dqe.approuver',
                     'dqe.generate',
                     'debourse-chantier.generate',
+                    'debourse-chantier.create',
                     'dqe.lines.add',
                     'dqe.lines.addMultiple',
                     'dqe.lines.update',
@@ -403,6 +412,7 @@ return [
 
                 //------ approvisionement
                     'demandes-approvisionnement.articles',
+                    'demande-approvisionnements.index',
                     'demande-approvisionnements.export.pdf',
                     'demande-approvisionnements.approve',
                     //'demande-approvisionnements.reject',
@@ -417,6 +427,9 @@ return [
                     'commande-bon.create',
 
                 //------ cotations
+                    'demande-cotations.index',
+                    'demande-cotations.create',
+                    'demande-cotations.edit',
                     'demande-cotasion.create',
                     'demande-cotasion.edit',
                     'demande-cotations.terminate',
@@ -432,6 +445,16 @@ return [
                     'demande-cotations.pdf',
                     'demandes-cotation.articles',
 
+                //—— Affichage menus / cards (cochable dans Rôles & permissions)
+                    'ui.menu.stock',
+                    'ui.card.stock.articles',
+                    'ui.card.stock.demande_approvisionnements',
+                    'ui.card.stock.demande_achats',
+                    'ui.card.stock.demande_cotations',
+                    'ui.card.stock.bon_commandes',
+                    'ui.card.stock.receptions',
+                    'ui.card.stock.fournisseurs',
+
 
 
 
@@ -445,6 +468,7 @@ return [
                     'contrats.frais-chantier.parent.show',
                     'contrats.frais-chantier.lignes.store',
                     'contrats.debourse-chantier.index',
+                    'contrats.debourse-chantier.store',
                     'contrats.debourse-chantier.show',
                     'contrats.debourse-chantier.parent.show',
                     'contrats.debourse-chantier.lignes.store',

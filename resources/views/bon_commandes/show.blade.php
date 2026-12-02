@@ -11,153 +11,229 @@
 
 @section('content')
 
-<div class="container app-fade-in" id="printable-content">
+@php
+    $statutClass = '';
+    $statutIcon = '';
+    switch($bonCommande->statut) {
+        case 'en attente':
+            $statutClass = 'warning';
+            $statutIcon = 'clock';
+            break;
+        case 'confirmée':
+            $statutClass = 'info';
+            $statutIcon = 'check-circle';
+            break;
+        case 'livrée':
+            $statutClass = 'success';
+            $statutIcon = 'truck';
+            break;
+        case 'annulée':
+            $statutClass = 'danger';
+            $statutIcon = 'times-circle';
+            break;
+        default:
+            $statutClass = 'secondary';
+            $statutIcon = 'question-circle';
+    }
+    $modeReglement = $bonCommande->fournisseur->mode_paiement ?? $bonCommande->mode_reglement;
+    $delaiSource = $bonCommande->fournisseur->delai_paiement ?? $bonCommande->delai_reglement;
+    $delaiAffiche = null;
+    if ($delaiSource !== null && $delaiSource !== '') {
+        $delaiTexte = trim((string) $delaiSource);
+        if ($delaiTexte === '0' || stripos($delaiTexte, 'comptant') !== false) {
+            $delaiAffiche = 'Comptant';
+        } elseif (preg_match('/jour/i', $delaiTexte)) {
+            $delaiAffiche = $delaiTexte;
+        } else {
+            $delaiAffiche = $delaiTexte.' jours';
+        }
+    }
+    $dapLiee = $bonCommande->demandeApprovisionnement
+        ?: $bonCommande->demandeAchat?->demandeApprovisionnement
+        ?: $bonCommande->demandeCotation?->demandeAchat?->demandeApprovisionnement;
+    $daLiee = $bonCommande->demandeAchat ?: $bonCommande->demandeCotation?->demandeAchat;
+@endphp
+
+<div class="container-fluid app-fade-in" id="printable-content">
     <x-stock-flux-nav module="bon_commande" context="show" />
+    <div class="app-card" style="background: var(--primary); color: var(--white); margin-bottom: var(--spacing-lg);">
+        <div class="app-card-body">
+            <h2 class="app-fw-bold app-mb-3">Détails du Bon de Commande</h2>
+            <div class="app-d-flex app-gap-3 flex-wrap">
+                <a href="{{ route('bon-commandes.index') }}" class="app-btn"
+                   style="background: var(--primary-light); color: var(--white); width: 200px;">
+                    <i class="fas fa-arrow-left me-2"></i>Retour à la liste
+                </a>
+                <a href="{{ route('bon-commandes.pdf', $bonCommande) }}" target="_blank" class="app-btn"
+                   style="background: var(--primary-light); color: var(--white); width: 200px;">
+                    <i class="fas fa-print me-2"></i>Imprimer
+                </a>
+            </div>
+        </div>
+    </div>
+
     <div class="row">
         <!-- Informations principales -->
         <div class="col-md-8">
-            <!-- En-tête du bon de commande -->
             <div class="app-card app-hover-shadow">
-                <div class="app-card-header">
-                    <h2 class="app-card-title">
-                        <i class="fas fa-file-invoice me-2"></i>BON DE COMMANDE
-                    </h2>
-                    <div class="app-card-actions">
-                        @php
-                            $statutClass = '';
-                            $statutIcon = '';
-                            switch($bonCommande->statut) {
-                                case 'en attente':
-                                    $statutClass = 'warning';
-                                    $statutIcon = 'clock';
-                                    break;
-                                case 'confirmée':
-                                    $statutClass = 'info';
-                                    $statutIcon = 'check-circle';
-                                    break;
-                                case 'livrée':
-                                    $statutClass = 'success';
-                                    $statutIcon = 'truck';
-                                    break;
-                                case 'annulée':
-                                    $statutClass = 'danger';
-                                    $statutIcon = 'times-circle';
-                                    break;
-                                default:
-                                    $statutClass = 'secondary';
-                                    $statutIcon = 'question-circle';
-                            }
-                        @endphp
-                        <span class="app-badge app-badge-{{ $statutClass }} app-badge-pill app-badge-lg">
-                            <i class="fas fa-{{ $statutIcon }} me-1"></i> {{ ucfirst($bonCommande->statut) }}
-                        </span>
-                    </div>
-                </div>
-                
                 <div class="app-card-body">
-                    <div class="text-center mb-4">
-                        <h3 class="app-fw-bold">{{ $bonCommande->reference }}</h3>
-                    </div>
-                    
-                    <div class="app-form-row">
-                        <div class="app-form-col-6">
-                            <div class="app-form-group">
-                                <label class="app-form-label">
-                                    <i class="fas fa-hashtag me-2"></i>Référence
-                                </label>
-                                <div class="app-form-control bg-light">
-                                    {{ $bonCommande->reference }}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="app-form-col-6">
-                            <div class="app-form-group">
-                                <label class="app-form-label">
-                                    <i class="fas fa-calendar-alt me-2"></i>Date de commande
-                                </label>
-                                <div class="app-form-control bg-light">
-                                    {{ $bonCommande->date_commande->format('d/m/Y') }}
-                                </div>
-                            </div>
+                    <div class="row">
+                        <div class="col-md-12 app-text-center app-mb-4">
+                            <h3 class="app-fw-bold">BON DE COMMANDE</h3>
+                            <h4 class="app-fw-medium">{{ $bonCommande->reference }}</h4>
+                            <span class="app-badge app-badge-{{ $statutClass }} app-badge-pill app-badge-lg">
+                                <i class="fas fa-{{ $statutIcon }} me-1"></i> {{ $bonCommande->validee_dg_at && $bonCommande->statut === 'confirmée' ? 'Validée DG' : ucfirst($bonCommande->statut) }}
+                            </span>
                         </div>
                     </div>
-                    
-                    <div class="app-form-row">
-                        <div class="app-form-col-6">
-                            <div class="app-form-group">
-                                <label class="app-form-label">
-                                    <i class="fas fa-truck me-2"></i>Date de livraison prévue
-                                </label>
-                                <div class="app-form-control bg-light">
-                                    {{ $bonCommande->date_livraison_prevue ? $bonCommande->date_livraison_prevue->format('d/m/Y') : 'Non spécifiée' }}
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="app-card app-mb-4">
+                                <div class="app-card-header">
+                                    <h3 class="app-card-title">
+                                        <i class="fas fa-info-circle me-2"></i>Informations Générales
+                                    </h3>
+                                </div>
+                                <div class="app-card-body app-table-responsive">
+                                    <table class="app-table">
+                                        <tr>
+                                            <th style="width: 40%;">Référence</th>
+                                            <td>{{ $bonCommande->reference }}</td>
+                                        </tr>
+                                        <tr>
+                                            <th>Date de commande</th>
+                                            <td>{{ $bonCommande->date_commande->format('d/m/Y') }}</td>
+                                        </tr>
+                                        <tr>
+                                            <th>Date de livraison prévue</th>
+                                            <td>{{ $bonCommande->date_livraison_prevue ? $bonCommande->date_livraison_prevue->format('d/m/Y') : 'Non spécifiée' }}</td>
+                                        </tr>
+                                        <tr>
+                                            <th>Objet de la demande</th>
+                                            <td>{{ \App\Support\ObjetDemande::depuisBc($bonCommande) ?: '—' }}</td>
+                                        </tr>
+                                        <tr>
+                                            <th>Fournisseur</th>
+                                            <td>{{ $bonCommande->fournisseur ? $bonCommande->fournisseur->nom_raison_sociale : 'N/A' }}</td>
+                                        </tr>
+                                        <tr>
+                                            <th>Mode de règlement</th>
+                                            <td>{{ filled($modeReglement) ? $modeReglement : 'Non renseigné' }}</td>
+                                        </tr>
+                                        <tr>
+                                            <th>Délai de règlement</th>
+                                            <td>{{ $delaiAffiche ?: 'Non renseigné' }}</td>
+                                        </tr>
+                                    </table>
                                 </div>
                             </div>
                         </div>
-                        <div class="app-form-col-6">
-                            <div class="app-form-group">
-                                <label class="app-form-label">
-                                    <i class="fas fa-building me-2"></i>Fournisseur
-                                </label>
-                                <div class="app-form-control bg-light">
-                                    {{ $bonCommande->fournisseur ? $bonCommande->fournisseur->nom_raison_sociale : 'N/A' }}
+                        <div class="col-md-6">
+                            <div class="app-card app-mb-4">
+                                <div class="app-card-header">
+                                    <h3 class="app-card-title">
+                                        <i class="fas fa-user-check me-2"></i>Validation et Suivi
+                                    </h3>
                                 </div>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <div class="app-form-row">
-                        <div class="app-form-col-6">
-                            <div class="app-form-group">
-                                <label class="app-form-label">
-                                    <i class="fas fa-credit-card me-2"></i>Conditions de paiement
-                                </label>
-                                <div class="app-form-control bg-light">
-                                    {{ $bonCommande->conditions_paiement ?: 'Non spécifiées' }}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="app-form-col-6">
-                            <div class="app-form-group">
-                                <label class="app-form-label">
-                                    <i class="fas fa-user me-2"></i>Créé par
-                                </label>
-                                <div class="app-form-control bg-light">
-                                    {{ $bonCommande->user ? $bonCommande->user->name : 'N/A' }}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <div class="app-form-row">
-                        <div class="app-form-col-6">
-                            <div class="app-form-group">
-                                <label class="app-form-label">
-                                    <i class="fas fa-clipboard-list me-2"></i>Demande d'appro liée
-                                </label>
-                                <div class="app-form-control bg-light">
-                                    @if($bonCommande->demandeApprovisionnement)
-                                        <a href="{{ route('demande-approvisionnements.show', $bonCommande->demandeApprovisionnement) }}" class="text-decoration-none">
-                                            {{ $bonCommande->demandeApprovisionnement->reference }}
-                                        </a>
-                                    @else
-                                        Aucune
-                                    @endif
-                                </div>
-                            </div>
-                        </div>
-                        <div class="app-form-col-6">
-                            <div class="app-form-group">
-                                <label class="app-form-label">
-                                    <i class="fas fa-shopping-cart me-2"></i>Demande d'achat liée
-                                </label>
-                                <div class="app-form-control bg-light">
-                                    @if($bonCommande->demandeAchat)
-                                        <a href="{{ route('demande-achats.show', $bonCommande->demandeAchat) }}" class="text-decoration-none">
-                                            {{ $bonCommande->demandeAchat->reference }}
-                                        </a>
-                                    @else
-                                        Aucune
-                                    @endif
+                                <div class="app-card-body app-table-responsive">
+                                    <table class="app-table">
+                                        <tr>
+                                            <th style="width: 40%;">Statut</th>
+                                            <td>
+                                                <span class="app-badge app-badge-{{ $statutClass }} app-badge-pill">
+                                                    <i class="fas fa-{{ $statutIcon }} me-1"></i> {{ $bonCommande->validee_dg_at && $bonCommande->statut === 'confirmée' ? 'Validée DG' : ucfirst($bonCommande->statut) }}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <th>Créé par</th>
+                                            <td>{{ $bonCommande->user ? $bonCommande->user->name : 'N/A' }}</td>
+                                        </tr>
+                                        <tr>
+                                            <th>Approuvé par (RAF)</th>
+                                            <td>
+                                                @php
+                                                    $nomRaf = trim(($bonCommande->approuveParRaf->prenom ?? '').' '.($bonCommande->approuveParRaf->nom ?? ''));
+                                                    if ($nomRaf === '' && $bonCommande->approuveParRaf) {
+                                                        $nomRaf = trim((string) ($bonCommande->approuveParRaf->name ?? ''));
+                                                    }
+                                                @endphp
+                                                {{ $nomRaf !== '' ? $nomRaf : '—' }}
+                                                @if($bonCommande->approuvee_raf_at)
+                                                    <div class="small text-muted">Le {{ $bonCommande->approuvee_raf_at->format('d/m/Y H:i') }}</div>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <th>Validé par (DG)</th>
+                                            <td>
+                                                @php
+                                                    $nomDg = trim(($bonCommande->valideParDg->prenom ?? '').' '.($bonCommande->valideParDg->nom ?? ''));
+                                                    if ($nomDg === '' && $bonCommande->valideParDg) {
+                                                        $nomDg = trim((string) ($bonCommande->valideParDg->name ?? ''));
+                                                    }
+                                                @endphp
+                                                {{ $nomDg !== '' ? $nomDg : '—' }}
+                                                @if($bonCommande->validee_dg_at)
+                                                    <div class="small text-muted">Le {{ $bonCommande->validee_dg_at->format('d/m/Y H:i') }}</div>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <th>Demande d'appro liée</th>
+                                            <td>
+                                                @if($dapLiee)
+                                                    <a href="{{ route('demande-approvisionnements.show', $dapLiee) }}" class="text-decoration-none">
+                                                        {{ $dapLiee->reference }}
+                                                    </a>
+                                                @else
+                                                    Aucune
+                                                @endif
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <th>Demande d'achat liée</th>
+                                            <td>
+                                                @if($daLiee)
+                                                    <a href="{{ route('demande-achats.show', $daLiee) }}" class="text-decoration-none">
+                                                        {{ $daLiee->reference }}
+                                                    </a>
+                                                @else
+                                                    Aucune
+                                                @endif
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <th>Demande de cotation liée</th>
+                                            <td>
+                                                @if($bonCommande->demandeCotation)
+                                                    <a href="{{ route('demande-cotations.show', $bonCommande->demandeCotation) }}" class="text-decoration-none">
+                                                        {{ $bonCommande->demandeCotation->reference }}
+                                                    </a>
+                                                @else
+                                                    Aucune
+                                                @endif
+                                            </td>
+                                        </tr>
+                                        @if($bonCommande->libellePortee() !== '')
+                                        <tr>
+                                            <th>Portée</th>
+                                            <td>{{ $bonCommande->libellePortee() }}</td>
+                                        </tr>
+                                        @endif
+                                        @php $bonJumeau = $bonCommande->bonJumeau(); @endphp
+                                        @if($bonJumeau)
+                                        <tr>
+                                            <th>{{ $bonJumeau->libellePortee() ?: 'Autre bon' }}</th>
+                                            <td>
+                                                <a href="{{ route('bon-commandes.show', $bonJumeau) }}" class="text-decoration-none">
+                                                    {{ $bonJumeau->reference }}
+                                                </a>
+                                            </td>
+                                        </tr>
+                                        @endif
+                                    </table>
                                 </div>
                             </div>
                         </div>
@@ -194,9 +270,11 @@
                                 <th style="min-width: 12rem;">Désignation</th>
                                 <th class="text-center">Quantité</th>
                                 <th class="text-center">Unité de mesure</th>
-                                <th class="text-end">Prix unitaire</th>
+                                <th class="text-end text-nowrap">Prix unitaire</th>
                                 <th class="text-center">% Remise</th>
-                                <th class="text-end">Montant HT</th>
+                                <th class="text-end text-nowrap">Montant HT</th>
+                                <th class="text-center text-nowrap">Taux TVA</th>
+                                <th class="text-end text-nowrap">Montant TVA</th>
                                 @if($bonCommande->statut == 'livrée')
                                     <th class="text-center">Quantité livrée</th>
                                 @endif
@@ -208,15 +286,18 @@
                             <tr>
                                 <td>
                                     <span class="app-badge app-badge-light">
-                                        {{ $ligne->article->reference }}
+                                        {{ $ligne->article?->reference ?? 'Prest.' }}
                                     </span>
                                 </td>
                                 <td>
                                     <div class="app-d-flex app-align-items-center app-gap-2">
                                         <div class="item-icon">
-                                            <i class="fas fa-box text-primary"></i>
+                                            <i class="fas fa-{{ $ligne->isPrestation() ? 'truck' : 'box' }} text-primary"></i>
                                         </div>
-                                        <span>{{ $ligne->article->nom }}</span>
+                                        <span>{{ $ligne->libelle_ligne }}</span>
+                                        @if($ligne->isPrestation())
+                                            <span class="app-badge app-badge-secondary">Hors stock</span>
+                                        @endif
                                     </div>
                                 </td>
                                 <td class="text-center app-fw-bold">
@@ -225,9 +306,9 @@
                                     </span>
                                 </td>
                                 <td class="text-center">
-                                    {{ $ligne->article->uniteMesure?->ref ?? $ligne->article->uniteMesure?->nom ?? '' }}
+                                    {{ $ligne->article?->uniteMesure?->ref ?? $ligne->article?->uniteMesure?->nom ?? ($ligne->isPrestation() ? 'Forfait' : '') }}
                                 </td>
-                                <td class="text-end">
+                                <td class="text-end text-nowrap">
                                     {{ number_format($ligne->prix_unitaire, 0, ',', ' ') }} FCFA
                                 </td>
                                 <td class="text-center">
@@ -237,12 +318,18 @@
                                         <span class="text-muted">0%</span>
                                     @endif
                                 </td>
-                                <td class="text-end app-fw-bold text-success">
-                                    {{ number_format($ligne->montant_avec_remise, 0, ',', ' ') }} FCFA
+                                @php
+                                    $montantHtLigne = (float) $ligne->montant_avec_remise;
+                                    $montantTvaLigne = $montantHtLigne * ((float) ($tauxTva ?? 0) / 100);
+                                @endphp
+                                <td class="text-end text-nowrap app-fw-bold text-success">
+                                    {{ number_format($montantHtLigne, 0, ',', ' ') }} FCFA
                                     @if($ligne->remise > 0)
                                         <br><small class="text-muted text-decoration-line-through">{{ number_format($ligne->montant, 0, ',', ' ') }} FCFA</small>
                                     @endif
                                 </td>
+                                <td class="text-center text-nowrap">{{ (float) ($tauxTva ?? 0) > 0 ? rtrim(rtrim(number_format((float) $tauxTva, 2, ',', ' '), '0'), ',') : '0' }} %</td>
+                                <td class="text-end text-nowrap">{{ number_format($montantTvaLigne, 0, ',', ' ') }} FCFA</td>
                                 @if($bonCommande->statut == 'livrée')
                                 <td class="text-center">
                                     <span class="app-badge app-badge-success">
@@ -255,13 +342,28 @@
                             @endforeach
                         </tbody>
                         <tfoot>
+                            @php
+                                $totalHt = (float) $bonCommande->montant_total;
+                                $montantTva = $totalHt * ((float) ($tauxTva ?? 0) / 100);
+                                $totalTtc = $totalHt + $montantTva;
+                                // Colonnes : Réf, Désignation, Qté, Unité, PU, % Remise | Montant HT | Taux TVA, Montant TVA, [Qté livrée], Commentaire
+                                $colspanLibelle = 6;
+                                $colspanReste = ($bonCommande->statut == 'livrée' ? 4 : 3);
+                            @endphp
                             <tr class="table-active">
-                                <th colspan="{{ $bonCommande->statut == 'livrée' ? '8' : '7' }}" class="text-end">
-                                    <i class="fas fa-calculator me-2"></i>Total général :
-                                </th>
-                                <th class="text-end text-success h5">
-                                    {{ number_format($bonCommande->montant_total, 0, ',', ' ') }} FCFA
-                                </th>
+                                <th colspan="{{ $colspanLibelle }}" class="text-end">Total HT :</th>
+                                <th class="text-end text-nowrap">{{ number_format($totalHt, 0, ',', ' ') }} FCFA</th>
+                                <th colspan="{{ $colspanReste }}"></th>
+                            </tr>
+                            <tr class="table-active">
+                                <th colspan="{{ $colspanLibelle }}" class="text-end">Montant TVA :</th>
+                                <th class="text-end text-nowrap">{{ number_format($montantTva, 0, ',', ' ') }} FCFA</th>
+                                <th colspan="{{ $colspanReste }}"></th>
+                            </tr>
+                            <tr class="table-active">
+                                <th colspan="{{ $colspanLibelle }}" class="text-end">Montant TTC :</th>
+                                <th class="text-end text-nowrap text-success h5 mb-0">{{ number_format($totalTtc, 0, ',', ' ') }} FCFA</th>
+                                <th colspan="{{ $colspanReste }}"></th>
                             </tr>
                         </tfoot>
                     </table>
@@ -316,6 +418,23 @@
                     </h3>
                 </div>
                 <div class="app-card-body app-d-grid app-gap-2">
+                    @if($bonCommande->demandeCotation)
+                        @php
+                            $cotationLiee = $bonCommande->demandeCotation;
+                            $ligneRetenue = null;
+                            if (in_array($bonCommande->portee_lignes, ['articles', 'prestations'], true)) {
+                                $ligneRetenue = $cotationLiee->fournisseurRetenuPour($bonCommande->portee_lignes);
+                            }
+                            if (! $ligneRetenue) {
+                                $ligneRetenue = $cotationLiee->fournisseurs->firstWhere('fournisseur_id', $bonCommande->fournisseur_id)
+                                    ?? $cotationLiee->fournisseurs->first(fn ($f) => (bool) $f->retenu);
+                            }
+                            $urlCotation = route('demande-cotations.show', $cotationLiee).($ligneRetenue ? '#fournisseur-'.$ligneRetenue->id : '');
+                        @endphp
+                        <a href="{{ $urlCotation }}" class="app-btn app-btn-outline-primary w-100">
+                            <i class="fas fa-file-invoice me-2"></i>Voir la cotation retenue
+                        </a>
+                    @endif
                     <a href="{{ route('bon-commandes.index') }}" class="app-btn app-btn-outline-secondary w-100">
                         <i class="fas fa-arrow-left me-2"></i>Retour à la liste
                     </a>
@@ -329,11 +448,11 @@
                         <i class="fas fa-edit me-2"></i>Modifier
                     </a>
                     
-                    @if(in_array(Auth::user()->role, ['chef_projet', 'conducteur_travaux', 'acheteur', 'admin', 'dg']))
+                    @if(Auth::user()->peutApprouverBonCommande())
                     <form action="{{ route('bon-commandes.confirm', $bonCommande) }}" method="POST">
                         @csrf
-                        <button type="submit" class="app-btn app-btn-success w-100">
-                            <i class="fas fa-check me-2"></i>Confirmer
+                        <button type="submit" class="app-btn app-btn-success w-100" onclick="return confirm('Approuver ce bon de commande (visa RAF) ?')">
+                            <i class="fas fa-check me-2"></i>Approuver (RAF)
                         </button>
                     </form>
                     @endif
@@ -343,6 +462,15 @@
                     </button>
                     @endif
                     
+                    @if($bonCommande->statut == 'confirmée' && $bonCommande->validee_dg_at === null && Auth::user()->peutValiderBonCommandeDg())
+                    <form action="{{ route('bon-commandes.valider-dg', $bonCommande) }}" method="POST">
+                        @csrf
+                        <button type="submit" class="app-btn app-btn-primary w-100" onclick="return confirm('Valider cette confirmation et passer le bon à Terminé ?')">
+                            <i class="fas fa-stamp me-2"></i>Valider (DG)
+                        </button>
+                    </form>
+                    @endif
+
                     @if($bonCommande->statut == 'confirmée')
                     @if(in_array(Auth::user()->role, ['magasinier', 'chef_chantier', 'admin', 'dg']))
                     <button type="button" class="app-btn app-btn-primary w-100" data-bs-toggle="modal" data-bs-target="#livrerModal">
@@ -439,17 +567,17 @@
                                 <tr>
                                     <td>
                                         <span class="app-badge app-badge-light">
-                                            {{ $ligne->article->reference }}
+                                            {{ $ligne->article?->reference ?? 'Prest.' }}
                                         </span>
                                     </td>
-                                    <td>{{ $ligne->article->nom }}</td>
+                                    <td>{{ $ligne->libelle_ligne }}</td>
                                     <td class="text-center">
                                         <span class="app-badge app-badge-info">
                                             {{ $ligne->quantite }}
                                         </span>
                                     </td>
                                     <td class="text-center">
-                                        {{ $ligne->article->uniteMesure?->ref ?? $ligne->article->uniteMesure?->nom ?? '' }}
+                                        {{ $ligne->article?->uniteMesure?->ref ?? $ligne->article?->uniteMesure?->nom ?? ($ligne->isPrestation() ? 'Forfait' : '') }}
                                     </td>
                                     <td class="text-center">
                                         <input type="number" name="quantite_livree[{{ $index }}]" class="app-form-control text-center" 

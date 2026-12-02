@@ -184,6 +184,7 @@
             <td colspan="10" class="text-right">TOTAL HT</td>
             <td colspan="2" class="text-right">{{ $fmt($attachement['total_ht']) }}</td>
         </tr>
+        @if((float) ($attachement['taux_tva'] ?? 0) > 0)
         <tr class="grand-total">
             <td colspan="10" class="text-right">TVA {{ $fmt($attachement['taux_tva'], 0) }}%</td>
             <td colspan="2" class="text-right">{{ $fmt($attachement['montant_tva']) }}</td>
@@ -192,6 +193,12 @@
             <td colspan="10" class="text-right">MONTANT TOTAL ACTUALISE TTC</td>
             <td colspan="2" class="text-right">{{ $fmt($attachement['total_ttc']) }}</td>
         </tr>
+        @else
+        <tr class="grand-total">
+            <td colspan="10" class="text-right">MONTANT TOTAL ACTUALISE HT</td>
+            <td colspan="2" class="text-right">{{ $fmt($attachement['total_ht']) }}</td>
+        </tr>
+        @endif
     </tbody>
 </table>
 

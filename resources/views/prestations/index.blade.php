@@ -16,6 +16,9 @@
         <div class="app-card-header">
             <h2 class="app-card-title">
                 <i class="fas fa-tools me-2"></i>Liste des Prestations
+                @if(!empty($contrat))
+                    <span class="ms-3 fw-normal">N° {{ $contrat->ref_contrat }} — {{ $contrat->nom_contrat }}</span>
+                @endif
             </h2>
             <div class="app-card-actions">
                 <x-export-pdf-button :route="route('prestations.export.pdf')" />
@@ -28,6 +31,11 @@
         </div>
 
         <div class="app-card-body app-table-responsive">
+            @include('partials.stock-statut-tabs', [
+                'ongletCourant' => $onglet ?? 'en_cours',
+                'routeName' => 'prestations.index',
+                'counts' => $counts ?? [],
+            ])
             <table id="Table" class="app-table display">
                 <thead>
                     <tr>
@@ -42,7 +50,10 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach($prestations as $prestation)
+                    @php
+                        $voitMenuPrestation = in_array(strtolower((string) auth()->user()->role), ['admin', 'dg', 'raf'], true);
+                    @endphp
+                    @forelse($prestations as $prestation)
                     <tr>
                         <td width="25%;">
                             <div class="app-d-flex app-align-items-center app-gap-2">
@@ -80,12 +91,12 @@
                         <td>
                             @if($prestation->taux_avancement)
                             <div class="progress" style="height: 18px;">
-                                <div class="progress-bar bg-primary" role="progressbar" 
-                                    style="width: {{ $prestation->taux_avancement }}%" 
-                                    aria-valuenow="{{ $prestation->taux_avancement }}" 
-                                    aria-valuemin="0" 
+                                <div class="progress-bar bg-primary" role="progressbar"
+                                    style="width: {{ min(100, (float) $prestation->taux_avancement) }}%"
+                                    aria-valuenow="{{ $prestation->taux_avancement }}"
+                                    aria-valuemin="0"
                                     aria-valuemax="100">
-                                    {{ $prestation->taux_avancement }}%
+                                    {{ number_format((float) $prestation->taux_avancement, 2, ',', ' ') }}%
                                 </div>
                             </div>
                             @else
@@ -93,8 +104,12 @@
                             @endif
                         </td>
                         <td>
-                            <span class="app-badge app-badge-{{ $prestation->statut == 'En cours' ? 'warning' : ($prestation->statut == 'Terminée' ? 'success' : 'danger') }} app-badge-pill">
-                                {{ $prestation->statut }}
+                            @php
+                                $ongletPresta = $prestation->ongletStatut();
+                                $badgePresta = $ongletPresta === 'termine' ? 'success' : ($ongletPresta === 'refuse' ? 'danger' : 'warning');
+                            @endphp
+                            <span class="app-badge app-badge-{{ $badgePresta }} app-badge-pill">
+                                {{ $prestation->labelStatut() }}
                             </span>
                         </td>
                         <td>
@@ -103,7 +118,7 @@
                                     <i class="fas fa-cog me-1"></i>Actions
                                 </button>
                                 <ul class="dropdown-menu" aria-labelledby="dropdownMenuButton{{ $prestation->id }}">
-                                    @if(auth()->user()->hasPermission('prestations.affecte'))
+                                    @if($voitMenuPrestation || auth()->user()->hasPermission('prestations.affecte'))
                                     <li>
                                         <a class="dropdown-item" href="#" onclick="affecterArtisan({{ $prestation->id }})">
                                             <i class="fas fa-user-plus me-2"></i>Affecter un prestataire
@@ -111,35 +126,83 @@
                                     </li>
                                     @endif
 
-                                    @if(auth()->user()->hasPermission('prestations.edit'))
+                                    @if($voitMenuPrestation || auth()->user()->hasPermission('prestations.show'))
                                     <li>
-                                        <a class="dropdown-item" href="{{ route('prestations.edit', $prestation->id) }}">
-                                            <i class="fas fa-edit me-2"></i>modifier  les détails
+                                        <a class="dropdown-item" href="{{ route('prestations.show', $prestation->id) }}">
+                                            <i class="fas fa-eye me-2"></i>Afficher les détails
                                         </a>
                                     </li>
                                     @endif
-                                    @if(auth()->user()->hasPermission('prestations.create'))
+                                    @if($voitMenuPrestation || auth()->user()->hasPermission('prestations.edit'))
+                                    <li>
+                                        <a class="dropdown-item" href="{{ route('prestations.edit', $prestation->id) }}">
+                                            <i class="fas fa-edit me-2"></i>Modifier les détails
+                                        </a>
+                                    </li>
+                                    @endif
+                                    @if($voitMenuPrestation || auth()->user()->hasPermission('prestations.create'))
                                     <li>
                                         <a class="dropdown-item" href="{{ route('prestations.lignes', $prestation->id) }}">
                                             <i class="fas fa-list me-2"></i>Créer les lignes prestation
                                         </a>
                                     </li>
-                                    @endif
-                                    @if(auth()->user()->hasPermission('prestations.show'))
                                     <li>
-                                        <a class="dropdown-item" href="{{ route('prestations.voirLignes', $prestation->id) }}">
-                                            <i class="fas fa-eye me-2"></i>Voir les lignes prestation
+                                        <a class="dropdown-item" href="{{ route('prestations.lignes', $prestation->id) }}">
+                                            <i class="fas fa-pencil-alt me-2"></i>Modifier les lignes prestation
                                         </a>
                                     </li>
                                     @endif
-                                    @if(auth()->user()->hasPermission('prestations.generate'))
+                                    @if($voitMenuPrestation || auth()->user()->hasPermission('prestations.show'))
+                                    <li>
+                                        <a class="dropdown-item" href="{{ route('prestations.voirDetail', $prestation->id) }}">
+                                            <i class="fas fa-eye me-2"></i>Voir le détail de la prestation
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item" href="{{ route('prestations.voirLignes', $prestation->id) }}">
+                                            <i class="fas fa-file-invoice-dollar me-2"></i>Créer un décompte
+                                        </a>
+                                    </li>
+                                    @endif
+                                    @if($voitMenuPrestation || auth()->user()->hasPermission('prestations.edit'))
+                                    <li>
+                                        @if($prestation->aPrestataireAssigne())
+                                        <a class="dropdown-item" href="#"
+                                           onclick="ouvrirAvanceDemarrage(@js($prestation->id), @js($prestation->aAvanceDemarrage() ? (float) $prestation->montant_avance_demarrage : null), @js(optional($prestation->date_avance_demarrage)->format('Y-m-d')))">
+                                            <i class="fas fa-hand-holding-usd me-2"></i>Avance de démarrage
+                                            @if($prestation->aAvanceDemarrage())
+                                                <span class="badge bg-success ms-1">OK</span>
+                                            @endif
+                                        </a>
+                                        @else
+                                        <span class="dropdown-item text-muted"
+                                              style="opacity: 0.55; cursor: not-allowed;"
+                                              title="Affectez d’abord un artisan ou un prestataire.">
+                                            <i class="fas fa-hand-holding-usd me-2"></i>Avance de démarrage
+                                        </span>
+                                        @endif
+                                    </li>
+                                    @endif
+                                    @if($voitMenuPrestation || auth()->user()->hasPermission('prestations.generate') || auth()->user()->hasPermission('prestations.document'))
                                     <li>
                                         <a class="dropdown-item" href="{{ route('prestations.document', $prestation->id) }}" target="_blank">
                                             <i class="fas fa-file-pdf me-2"></i>Générer un document
                                         </a>
                                     </li>
                                     @endif
-                                    @if(auth()->user()->hasPermission('prestations.remplacer'))
+                                    @if(($voitMenuPrestation || auth()->user()->hasPermission('prestations.edit') || auth()->user()->hasPermission('prestations.terminer'))
+                                        && $prestation->ongletStatut() === 'en_cours')
+                                    <li>
+                                        <form action="{{ route('prestations.terminer', $prestation->id) }}" method="POST"
+                                              onsubmit="return confirm('Terminer cette prestation ? Elle passera dans l\'onglet Terminé et le reversement de la retenue de garantie sera créé.');">
+                                            @csrf
+                                            <button type="submit" class="dropdown-item text-success" style="border: none; background: none; width: 100%; text-align: left;">
+                                                <i class="fas fa-check-circle me-2"></i>Terminer la prestation
+                                            </button>
+                                        </form>
+                                    </li>
+                                    @endif
+                                    @if($voitMenuPrestation || auth()->user()->hasPermission('prestations.remplacer'))
                                     <li><hr class="dropdown-divider"></li>
                                     <li>
                                         <a class="dropdown-item" href="#" onclick="remplacerArtisan({{ $prestation->id }})">
@@ -147,7 +210,7 @@
                                         </a>
                                     </li>
                                     @endif
-                                    @if(auth()->user()->hasPermission('prestations.destroy'))
+                                    @if($voitMenuPrestation || auth()->user()->hasPermission('prestations.destroy'))
                                     <li><hr class="dropdown-divider"></li>
                                     <li>
                                         <a class="dropdown-item text-danger" href="#" onclick="supprimerPrestation({{ $prestation->id }})">
@@ -159,9 +222,54 @@
                             </div>
                         </td>
                     </tr>
-                    @endforeach
+                    @empty
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-4">
+                            Aucune prestation dans cet onglet.
+                        </td>
+                    </tr>
+                    @endforelse
                 </tbody>
             </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Avance de démarrage -->
+<div class="modal fade" id="avanceDemarrageModal" tabindex="-1" aria-labelledby="avanceDemarrageModalLabel">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="avanceDemarrageForm" method="POST">
+                @csrf
+                <div class="modal-header">
+                    <h5 class="modal-title" id="avanceDemarrageModalLabel">
+                        <i class="fas fa-hand-holding-usd me-2"></i>Avance de démarrage
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted small">
+                        Montant versé à l’artisan / prestataire au démarrage. Les remboursements seront suivis
+                        sur le détail de la prestation et saisis à chaque décompte.
+                    </p>
+                    <div class="mb-3">
+                        <label for="montant_avance_demarrage" class="form-label">Montant de l’avance (FCFA) <span class="text-danger">*</span></label>
+                        <input type="number" step="1" min="1" name="montant_avance_demarrage" id="montant_avance_demarrage"
+                               class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="date_avance_demarrage" class="form-label">Date d’octroi</label>
+                        <input type="date" name="date_avance_demarrage" id="date_avance_demarrage"
+                               class="form-control" value="{{ date('Y-m-d') }}">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save me-1"></i>Enregistrer l’avance
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
@@ -199,6 +307,15 @@
                     <div class="mb-3">
                         <label for="date_affectation" class="form-label">Date d'affectation</label>
                         <input type="date" name="date_affectation" id="date_affectation" class="form-control" value="{{ date('Y-m-d') }}">
+                    </div>
+                    <div class="mb-3">
+                        <label for="date_debut_affectation" class="form-label">Date de début <span class="text-danger">*</span></label>
+                        <input type="date" name="date_debut" id="date_debut_affectation" class="form-control" required>
+                        <div class="form-text">Obligatoire à l’affectation d’un artisan ou prestataire.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="date_fin_affectation" class="form-label">Date de fin <span class="text-danger">*</span></label>
+                        <input type="date" name="date_fin" id="date_fin_affectation" class="form-control" required>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -374,6 +491,15 @@
             // Afficher la modale
             new bootstrap.Modal(document.getElementById('affecterArtisanModal')).show();
         };
+
+        window.ouvrirAvanceDemarrage = function(prestationId, montant, dateOctroi) {
+            const form = document.getElementById('avanceDemarrageForm');
+            const base = @json(rtrim(request()->getBasePath(), '/'));
+            form.action = base + '/prestations/' + prestationId + '/avance-demarrage';
+            document.getElementById('montant_avance_demarrage').value = montant != null ? montant : '';
+            document.getElementById('date_avance_demarrage').value = dateOctroi || new Date().toISOString().slice(0, 10);
+            new bootstrap.Modal(document.getElementById('avanceDemarrageModal')).show();
+        };
         
         window.changerTypePrestataire = function() {
             const typePrestataire = document.getElementById('type_prestataire').value;
@@ -395,11 +521,25 @@
                     
                     if (typePrestataire === 'artisan' && data.artisans) {
                         data.artisans.forEach(artisan => {
-                            select.innerHTML += `<option value="${artisan.id}" data-type="artisan">${artisan.nom} ${artisan.prenoms || ''}</option>`;
+                            const label = artisan.label || `${artisan.nom || ''} ${artisan.prenoms || ''}`.trim();
+                            select.innerHTML += `<option value="${artisan.id}" data-type="artisan">${label}</option>`;
                         });
                     } else if (typePrestataire === 'fournisseur' && data.fournisseurs) {
                         data.fournisseurs.forEach(fournisseur => {
-                            select.innerHTML += `<option value="${fournisseur.id}" data-type="fournisseur">${fournisseur.nom_raison_sociale} ${fournisseur.prenoms || ''}</option>`;
+                            const label = fournisseur.label || `${fournisseur.nom_raison_sociale || ''} ${fournisseur.prenoms || ''}`.trim();
+                            select.innerHTML += `<option value="${fournisseur.id}" data-type="fournisseur">${label}</option>`;
+                        });
+                    }
+
+                    if (window.jQuery && $(select).hasClass('select2-hidden-accessible')) {
+                        $(select).select2('destroy');
+                    }
+                    if (window.jQuery) {
+                        $(select).select2({
+                            width: '100%',
+                            dropdownParent: $('#affecterArtisanModal'),
+                            placeholder: '-- Choisir un prestataire --',
+                            allowClear: true
                         });
                     }
                 })
@@ -446,8 +586,21 @@
                     const select = document.getElementById('nouvel_artisan');
                     select.innerHTML = '<option value="">-- Choisir un nouvel artisan --</option>';
                     data.artisans_disponibles.forEach(artisan => {
-                        select.innerHTML += `<option value="${artisan.id}">${artisan.nom}</option>`;
+                        const label = artisan.label || `${artisan.nom || ''} ${artisan.prenoms || ''}`.trim();
+                        select.innerHTML += `<option value="${artisan.id}">${label}</option>`;
                     });
+
+                    if (window.jQuery && $(select).hasClass('select2-hidden-accessible')) {
+                        $(select).select2('destroy');
+                    }
+                    if (window.jQuery) {
+                        $(select).select2({
+                            width: '100%',
+                            dropdownParent: $('#remplacerArtisanModal'),
+                            placeholder: '-- Choisir un nouvel artisan --',
+                            allowClear: true
+                        });
+                    }
                 })
                 .catch(error => console.error('Erreur:', error));
             

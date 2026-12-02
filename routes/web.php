@@ -13,6 +13,7 @@ use App\Http\Controllers\CategorieBpuController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\CommuneController;
+use App\Http\Controllers\CompteJulayaController;
 use App\Http\Controllers\ConfigGlobalController;
 use App\Http\Controllers\ContratBeneficeController;
 use App\Http\Controllers\ContratController;
@@ -36,19 +37,25 @@ use App\Http\Controllers\FactureContratController;
 use App\Http\Controllers\FactureController;
 use App\Http\Controllers\FournisseurController;
 use App\Http\Controllers\GenericListExportController;
+use App\Http\Controllers\GuideController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\MenuController;
 use App\Http\Controllers\ModeDePaiementController;
 use App\Http\Controllers\MonnaieController;
 use App\Http\Controllers\MouvementBancaireController;
 use App\Http\Controllers\PaysController;
+use App\Http\Controllers\PermissionController;
 use App\Http\Controllers\PrestationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjetController;
 use App\Http\Controllers\QuartierController;
+use App\Http\Controllers\RapportController;
+use App\Http\Controllers\RapportHebdomadaireController;
+use App\Http\Controllers\RapportJournalierController;
 use App\Http\Controllers\ReceptionController;
 use App\Http\Controllers\ReferenceController;
 use App\Http\Controllers\RegimeImpositionController;
+use App\Http\Controllers\RoleController;
 use App\Http\Controllers\RubriqueController;
 use App\Http\Controllers\SecteurActiviteController;
 use App\Http\Controllers\SecteurController;
@@ -56,6 +63,7 @@ use App\Http\Controllers\SousCategorieBpuController;
 use App\Http\Controllers\SousCategorieController;
 use App\Http\Controllers\StatistiqueController;
 use App\Http\Controllers\StockProjetController;
+use App\Http\Controllers\StorageFileController;
 use App\Http\Controllers\TransfertsStockController;
 use App\Http\Controllers\TypeTravauxController;
 use App\Http\Controllers\UniteMesureController;
@@ -101,12 +109,34 @@ Route::get('/communes/{commune}', [CommuneController::class, 'show'])->name('com
 Route::get('/communes/{commune}/edit', [CommuneController::class, 'edit'])->name('communes.edit');
 Route::put('/communes/{commune}', [CommuneController::class, 'update'])->name('communes.update');
 Route::delete('/communes/{commune}', [CommuneController::class, 'destroy'])->name('communes.destroy');
-Route::get('users', [UserController::class, 'index'])->name('users.index');
-Route::get('users/create', [UserController::class, 'create'])->name('users.create');
-Route::post('users', [UserController::class, 'store'])->name('users.store');
-Route::get('users/{id}/edit', [UserController::class, 'edit'])->name('users.edit');
-Route::put('users/{id}', [UserController::class, 'update'])->name('users.update');
-Route::delete('users/{id}', [UserController::class, 'destroy'])->name('users.destroy');
+Route::middleware(['auth', 'permission'])->group(function () {
+    Route::get('users', [UserController::class, 'index'])->name('users.index');
+    Route::get('users/create', [UserController::class, 'create'])->name('users.create');
+    Route::post('users', [UserController::class, 'store'])->name('users.store');
+    Route::get('users/{id}/edit', [UserController::class, 'edit'])->name('users.edit');
+    Route::put('users/{id}', [UserController::class, 'update'])->name('users.update');
+    Route::delete('users/{id}', [UserController::class, 'destroy'])->name('users.destroy');
+});
+
+// Gestion des rôles & permissions : contrôlée par les cases rôles.*/permissions.*
+// (plus de blocage hardcodé role:admin — l'admin peut déléguer au DG, etc.)
+Route::middleware(['auth', 'permission'])->group(function () {
+    Route::get('users/{id}/permissions', [UserController::class, 'editPermissions'])->name('users.permissions.edit');
+    Route::put('users/{id}/permissions', [UserController::class, 'updatePermissions'])->name('users.permissions.update');
+
+    Route::get('roles', [RoleController::class, 'index'])->name('roles.index');
+    Route::get('roles/create', [RoleController::class, 'create'])->name('roles.create');
+    Route::post('roles', [RoleController::class, 'store'])->name('roles.store');
+    Route::get('roles/{id}', [RoleController::class, 'show'])->name('roles.show');
+    Route::get('roles/{id}/edit', [RoleController::class, 'edit'])->name('roles.edit');
+    Route::put('roles/{id}', [RoleController::class, 'update'])->name('roles.update');
+    Route::put('roles/{id}/permissions', [RoleController::class, 'syncPermissions'])->name('roles.permissions.sync');
+    Route::delete('roles/{id}', [RoleController::class, 'destroy'])->name('roles.destroy');
+
+    Route::get('permissions', [PermissionController::class, 'index'])->name('permissions.index');
+    Route::post('permissions', [PermissionController::class, 'store'])->name('permissions.store');
+    Route::delete('permissions/{id}', [PermissionController::class, 'destroy'])->name('permissions.destroy');
+});
 
 // Routes pour les Quartiers
 Route::get('/quartiers', [QuartierController::class, 'index'])->name('quartiers.index');
@@ -121,14 +151,16 @@ Route::delete('/quartiers/{quartier}', [QuartierController::class, 'destroy'])->
 Route::get('/export/liste/{key}/pdf', [GenericListExportController::class, 'export'])->name('liste.export.pdf');
 
 // Routes pour les Employés
-Route::get('/employes', [EmployeController::class, 'index'])->name('employes.index');
-Route::get('/employes/export/pdf', [EmployeController::class, 'exportPdf'])->name('employes.export.pdf');
-Route::get('/employes/create', [EmployeController::class, 'create'])->name('employes.create');
-Route::post('/employes', [EmployeController::class, 'store'])->name('employes.store');
-Route::get('/employes/{employe}', [EmployeController::class, 'show'])->name('employes.show');
-Route::get('/employes/{employe}/edit', [EmployeController::class, 'edit'])->name('employes.edit');
-Route::put('/employes/{employe}', [EmployeController::class, 'update'])->name('employes.update');
-Route::delete('/employes/{employe}', [EmployeController::class, 'destroy'])->name('employes.destroy');
+Route::middleware(['auth', 'permission'])->group(function () {
+    Route::get('/employes', [EmployeController::class, 'index'])->name('employes.index');
+    Route::get('/employes/export/pdf', [EmployeController::class, 'exportPdf'])->name('employes.export.pdf');
+    Route::get('/employes/create', [EmployeController::class, 'create'])->name('employes.create');
+    Route::post('/employes', [EmployeController::class, 'store'])->name('employes.store');
+    Route::get('/employes/{employe}', [EmployeController::class, 'show'])->name('employes.show');
+    Route::get('/employes/{employe}/edit', [EmployeController::class, 'edit'])->name('employes.edit');
+    Route::put('/employes/{employe}', [EmployeController::class, 'update'])->name('employes.update');
+    Route::delete('/employes/{employe}', [EmployeController::class, 'destroy'])->name('employes.destroy');
+});
 
 // Routes pour les DQE
 Route::get('/contrats_dqe/dqe', [DQEController::class, 'index'])->name('dqe.index');
@@ -137,6 +169,7 @@ Route::post('/contrats_dqe/{contrat}/dqe', [DQEController::class, 'store'])->nam
 Route::get('/dqe/{dqe}', [DQEController::class, 'show'])->name('dqe.show');
 Route::get('/dqe_edit/{dqe}/edit', [DQEController::class, 'edit'])->name('dqe.edit');
 Route::put('/dqe/{dqe}', [DQEController::class, 'update'])->name('dqe.update');
+Route::put('/dqe/{dqe}/coef-eloignement', [DQEController::class, 'updateCoefEloignement'])->name('dqe.coef.update');
 Route::delete('/dqe/{dqe}', [DQEController::class, 'destroy'])->name('dqe.destroy');
 Route::post('/dqe/{dqe}/valider', [DQEController::class, 'valider'])->name('dqe.valider');
 Route::post('/dqe/{dqe}/rejeter', [DQEController::class, 'rejeter'])->name('dqe.rejeter');
@@ -195,9 +228,28 @@ Route::get('demandes-approvisionnement/{demandeApprovisionnement}/articles', fun
 
 // Route pour récupérer les articles d'une demande d'achat
 Route::get('demandes-achat/{demandeAchat}/articles', function (DemandeAchat $demandeAchat) {
-    $lignes = $demandeAchat->lignes()->with('article')->get();
+    $demandeAchat->loadMissing(['lignes.article', 'demandeApprovisionnement']);
+    $lignes = $demandeAchat->lignes->map(function ($ligne) {
+        return [
+            'article_id' => $ligne->article_id,
+            'designation' => $ligne->designation,
+            'quantite' => $ligne->quantite,
+            'unite_mesure' => $ligne->unite_mesure,
+            'prix_estime' => $ligne->prix_estime,
+            'commentaire' => $ligne->commentaire,
+            'specifications' => $ligne->specifications,
+            'reference' => $ligne->article?->reference,
+        ];
+    })->values();
 
-    return response()->json($lignes);
+    return response()->json([
+        'articles' => $lignes,
+        'demande_achat_id' => $demandeAchat->id,
+        'demande_approvisionnement_id' => $demandeAchat->demande_approvisionnement_id,
+        'projet_id' => $demandeAchat->projet_id,
+        'projet_autre' => $demandeAchat->projet_autre,
+        'objet_demande' => \App\Support\ObjetDemande::depuisDa($demandeAchat),
+    ]);
 })->name('demandes-achat.articles');
 
 // Route pour récupérer les articles d'une demande de cotation
@@ -213,11 +265,12 @@ Route::get('demande-approvisionnements/export/pdf', [DemandeApprovisionnementCon
 Route::resource('demande-approvisionnements', DemandeApprovisionnementController::class);
 Route::post('demande-approvisionnements/{demandeApprovisionnement}/approve',
     [DemandeApprovisionnementController::class, 'approve'])
-    ->middleware('role:chef_projet,conducteur_travaux,chef_chantier,admin,dg')
     ->name('demande-approvisionnements.approve');
+Route::post('demande-approvisionnements/{demandeApprovisionnement}/valider-dg',
+    [DemandeApprovisionnementController::class, 'validerDg'])
+    ->name('demande-approvisionnements.valider-dg');
 Route::post('demande-approvisionnements/{demandeApprovisionnement}/reject',
     [DemandeApprovisionnementController::class, 'reject'])
-    ->middleware('role:chef_projet,conducteur_travaux,chef_chantier,admin,dg')
     ->name('demande-approvisionnements.reject');
 Route::get('demande-approvisionnements/{demandeApprovisionnement}/pdf',
     [DemandeApprovisionnementController::class, 'exportPDF'])
@@ -232,15 +285,18 @@ Route::get('bon-commandes/export/pdf', [BonCommandeController::class, 'exportLis
 Route::resource('bon-commandes', BonCommandeController::class);
 Route::post('bon-commandes/{bonCommande}/confirm',
     [BonCommandeController::class, 'confirm'])
-    ->middleware('role:chef_projet,conducteur_travaux,acheteur,admin,dg')
+    ->middleware('role:chef_projet,conducteur_travaux,acheteur,charge_des_achats,raf,admin,dg')
     ->name('bon-commandes.confirm');
+Route::post('bon-commandes/{bonCommande}/valider-dg',
+    [BonCommandeController::class, 'validerDg'])
+    ->name('bon-commandes.valider-dg');
 Route::post('bon-commandes/{bonCommande}/cancel',
     [BonCommandeController::class, 'cancel'])
-    ->middleware('role:chef_projet,conducteur_travaux,acheteur,admin,dg')
+    ->middleware('role:chef_projet,conducteur_travaux,acheteur,charge_des_achats,raf,admin,dg')
     ->name('bon-commandes.cancel');
 Route::post('bon-commandes/{bonCommande}/livrer',
     [BonCommandeController::class, 'livrer'])
-    ->middleware('role:magasinier,chef_chantier,admin,dg')
+    ->middleware('role:magasinier,gestionnaire_stock,chef_chantier,admin,dg,raf')
     ->name('bon-commandes.livrer');
 Route::get('bon-commandes/{bonCommande}/pdf',
     [BonCommandeController::class, 'exportPDF'])
@@ -252,25 +308,25 @@ Route::get('receptions/{id}/bon-livraison/pdf', [ReceptionController::class, 'ex
     ->name('receptions.bon-livraison.pdf');
 Route::get('receptions/{bonCommande}/history',
     [ReceptionController::class, 'history'])
-    ->middleware('role:magasinier,chef_chantier,admin,dg')
+    ->middleware('role:magasinier,gestionnaire_stock,chef_chantier,charge_des_achats,admin,dg,raf')
     ->name('receptions.history');
 // Pas de create/store via la ressource : ils sont définis explicitement avec {bonCommande} (évite un POST /receptions sans paramètre).
 Route::resource('receptions', ReceptionController::class)->only(['index', 'show']);
 Route::get('receptions/create/{bonCommande}',
     [ReceptionController::class, 'create'])
-    ->middleware('role:magasinier,chef_chantier,admin,dg')
+    ->middleware('role:magasinier,gestionnaire_stock,chef_chantier,charge_des_achats,admin,dg,raf')
     ->name('receptions.create');
 Route::get('receptions/non-conformite/{bonCommande}',
     [ReceptionController::class, 'createNonConformite'])
-    ->middleware('role:magasinier,chef_chantier,admin,dg')
+    ->middleware('role:magasinier,gestionnaire_stock,chef_chantier,charge_des_achats,admin,dg,raf')
     ->name('receptions.non-conformite.create');
 Route::post('receptions/store/{bonCommande}',
     [ReceptionController::class, 'store'])
-    ->middleware('role:magasinier,chef_chantier,admin,dg')
+    ->middleware('role:magasinier,gestionnaire_stock,chef_chantier,charge_des_achats,admin,dg,raf')
     ->name('receptions.store');
 Route::post('receptions/non-conformite/store/{bonCommande}',
     [ReceptionController::class, 'storeNonConformite'])
-    ->middleware('role:magasinier,chef_chantier,admin,dg')
+    ->middleware('role:magasinier,gestionnaire_stock,chef_chantier,charge_des_achats,admin,dg,raf')
     ->name('receptions.non-conformite.store');
 
 // Routes pour les demandes d'achat
@@ -279,11 +335,12 @@ Route::resource('demande-achats', DemandeAchatController::class);
 Route::get('api/demandes-achat/{id}/articles', [DemandeAchatController::class, 'getArticles'])->name('api.demandes-achat.articles');
 Route::post('demande-achats/{demandeAchat}/approve',
     [DemandeAchatController::class, 'approve'])
-    ->middleware('role:chef_projet,conducteur_travaux,acheteur,admin,dg')
     ->name('demande-achats.approve');
+Route::post('demande-achats/{demandeAchat}/valider-dg',
+    [DemandeAchatController::class, 'validerDg'])
+    ->name('demande-achats.valider-dg');
 Route::post('demande-achats/{demandeAchat}/reject',
     [DemandeAchatController::class, 'reject'])
-    ->middleware('role:chef_projet,conducteur_travaux,acheteur,admin,dg')
     ->name('demande-achats.reject');
 Route::get('demande-achats/{demandeAchat}/pdf',
     [DemandeAchatController::class, 'exportPDF'])
@@ -292,13 +349,17 @@ Route::get('demande-achats/{demandeAchat}/pdf',
 // Routes pour les demandes de cotation
 Route::get('demande-cotations/export/pdf', [DemandeCotationController::class, 'exportListePdf'])->name('demande-cotations.export.pdf');
 Route::resource('demande-cotations', DemandeCotationController::class);
+Route::post('demande-cotations/{demandeCotation}/valider',
+    [DemandeCotationController::class, 'valider'])
+    ->middleware('role:chef_projet,conducteur_travaux,gestion_projets,acheteur,charge_des_achats,admin,dg,raf')
+    ->name('demande-cotations.valider');
 Route::post('demande-cotations/{demandeCotation}/terminate',
     [DemandeCotationController::class, 'terminate'])
-    ->middleware('role:chef_projet,conducteur_travaux,acheteur,admin,dg')
+    ->middleware('role:chef_projet,conducteur_travaux,gestion_projets,acheteur,charge_des_achats,admin,dg,raf')
     ->name('demande-cotations.terminate');
 Route::post('demande-cotations/{demandeCotation}/cancel',
     [DemandeCotationController::class, 'cancel'])
-    ->middleware('role:chef_projet,conducteur_travaux,acheteur,admin,dg')
+    ->middleware('role:chef_projet,conducteur_travaux,gestion_projets,acheteur,charge_des_achats,admin,dg,raf')
     ->name('demande-cotations.cancel');
 Route::post('demande-cotations/{demandeCotation}/fournisseurs/{fournisseurDemandeCotation}/save-response',
     [DemandeCotationController::class, 'saveFournisseurResponse'])
@@ -340,6 +401,10 @@ Route::put('/bpus/{bpu}', [BpuController::class, 'update'])->name('bpus.update')
 Route::delete('/bpus/{bpu}', [BpuController::class, 'destroy'])->name('bpus.destroy');
 Route::post('/bpus/duplicate', [BpuController::class, 'duplicate'])->name('bpus.duplicate');
 Route::post('/bpus/copy-to-contract', [BpuController::class, 'copyToContract'])->name('bpus.copyToContract');
+Route::post('/bpu/workflow/enregistrer-rt', [BpuController::class, 'enregistrerRt'])->name('bpu.workflow.enregistrer');
+Route::post('/bpu/workflow/approuver-raf', [BpuController::class, 'approuverRaf'])->name('bpu.workflow.approuver');
+Route::post('/bpu/workflow/valider-dg', [BpuController::class, 'validerDg'])->name('bpu.workflow.valider');
+Route::post('/bpu/workflow/deverrouiller-dg', [BpuController::class, 'deverrouillerDg'])->name('bpu.workflow.deverrouiller');
 
 // Routes pour les catégories BPU
 Route::post('/categoriesbpu', [CategorieBpuController::class, 'store'])->name('categoriesbpu.store');
@@ -376,10 +441,20 @@ Route::post('/prestations/{prestation}/comptes', [PrestationController::class, '
 Route::get('/prestations/{prestation}/artisan-info', [PrestationController::class, 'getArtisanInfo'])->name('prestations.artisan-info');
 Route::put('/prestations/{prestation}/remplacer-artisan', [PrestationController::class, 'remplacerArtisan'])->name('prestations.remplacer-artisan');
 Route::get('/prestations/{prestation}/lignes', [PrestationController::class, 'lignes'])->name('prestations.lignes');
-Route::post('/prestations/{prestation}/lignes', [PrestationController::class, 'storeLignes'])->name('prestations.storeLignes');
+Route::post('/prestations/{prestation}/lignes', [PrestationController::class, 'storeLignes'])
+    ->middleware('permission:prestations.storeLignes')
+    ->name('prestations.storeLignes');
 Route::get('/prestations/{prestation}/voir-lignes', [PrestationController::class, 'voirLignes'])->name('prestations.voirLignes');
+Route::get('/prestations/{prestation}/detail', [PrestationController::class, 'voirDetail'])->name('prestations.voirDetail');
+Route::post('/prestations/{prestation}/terminer', [PrestationController::class, 'terminer'])
+    ->name('prestations.terminer');
+Route::post('/prestations/{prestation}/avance-demarrage', [PrestationController::class, 'storeAvanceDemarrage'])
+    ->name('prestations.storeAvanceDemarrage');
+Route::get('/prestations/{prestation}/reversement-retenue', [PrestationController::class, 'voirReversementRetenue'])
+    ->name('prestations.voirReversementRetenue');
 Route::post('/prestations/{prestation}/valider-paiements', [PrestationController::class, 'validerPaiements'])->name('prestations.validerPaiements');
 Route::get('/prestations/{prestation}/decompte/{decompte}', [PrestationController::class, 'voirDecompte'])->name('prestations.voirDecompte');
+Route::post('/prestations/{prestation}/decompte/{decompte}/versement', [PrestationController::class, 'enregistrerVersement'])->name('prestations.enregistrerVersement');
 Route::get('/prestations/{prestation}/decompte/{decompte}/attachement', [PrestationController::class, 'voirAttachementTravaux'])->name('prestations.voirAttachement');
 Route::get('/prestations/{prestation}/document', [PrestationController::class, 'document'])->name('prestations.document');
 Route::get('factures/export/pdf', [FactureController::class, 'exportListePdf'])->name('factures.export.pdf');
@@ -406,10 +481,12 @@ Route::put('/factures_change/{facture}/change-status', [FactureController::class
 Route::get('/factures/artisan/{artisan}/decomptes', [FactureController::class, 'getDecomptesArtisan'])->name('factures.decomptes.artisan');
 
 Route::get('documents/export/pdf', [DocumentController::class, 'exportListePdf'])->name('documents.export.pdf');
+Route::get('documents/{document}/download', [DocumentController::class, 'download'])->name('documents.download')->middleware('auth');
 Route::resource('documents', DocumentController::class)->except(['edit', 'update']);
 Route::get('/documents_contrat', [DocumentController::class, 'index_contrat'])->name('document_contrat.index');
 
 Route::resource('references', ReferenceController::class);
+Route::get('banques/{banque}/pdf', [BanqueController::class, 'pdf'])->name('banques.pdf');
 Route::resource('banques', BanqueController::class);
 
 // Routes pour les Monnaies
@@ -417,6 +494,14 @@ Route::resource('monnaies', MonnaieController::class);
 
 // Routes pour les Modes de Paiement
 Route::resource('modes_de_paiement', ModeDePaiementController::class);
+
+// Comptes Julaya (moyen de règlement Mobile Money)
+Route::middleware('auth')->group(function () {
+    Route::get('comptes_julaya', [CompteJulayaController::class, 'index'])->name('comptes_julaya.index');
+    Route::post('comptes_julaya', [CompteJulayaController::class, 'store'])->name('comptes_julaya.store');
+    Route::put('comptes_julaya/{comptes_julaya}', [CompteJulayaController::class, 'update'])->name('comptes_julaya.update');
+    Route::delete('comptes_julaya/{comptes_julaya}', [CompteJulayaController::class, 'destroy'])->name('comptes_julaya.destroy');
+});
 
 Route::get('/pays', [PaysController::class, 'index'])->name('pays.index');
 Route::get('/pays/create', [PaysController::class, 'create'])->name('pays.create');
@@ -460,7 +545,7 @@ Route::get('/type-travaux/{id}/edit', [TypeTravauxController::class, 'edit'])->n
 Route::put('/type-travaux/{id}', [TypeTravauxController::class, 'update'])->name('type-travaux.update');
 Route::delete('/type-travaux/{id}', [TypeTravauxController::class, 'destroy'])->name('type-travaux.destroy');
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'permission:statistiques.index'])->group(function () {
     Route::get('/statistiques', [StatistiqueController::class, 'index'])->name('statistiques.index');
     Route::get('/statistiques/chart-data', [StatistiqueController::class, 'getChartData'])->name('statistiques.chart-data');
     Route::get('/statistiques/realtime-stats', [StatistiqueController::class, 'getRealtimeStats'])->name('statistiques.realtime-stats');
@@ -468,6 +553,8 @@ Route::middleware('auth')->group(function () {
 });
 
 Route::patch('/ventes/{vente}/status', [VenteController::class, 'updateStatus'])->name('ventes.updateStatus');
+Route::patch('/ventes/{vente}/refuser', [VenteController::class, 'refuser'])->name('ventes.refuser');
+Route::get('/ventes/{vente}/facture-vente', [VenteController::class, 'genererFacture'])->name('ventes.facture-vente');
 Route::get('/ventes/report', [VenteController::class, 'showReportForm'])->name('ventes.report.form');
 Route::post('/ventes/report', [VenteController::class, 'generateReport'])->name('ventes.report.generate');
 // Dans routes/web.php
@@ -477,6 +564,8 @@ Route::get('/ventes/export/pdf', [VenteController::class, 'exportListePdf'])->na
 Route::get('/ventes', [VenteController::class, 'index'])->name('ventes.index'); // Liste des ventes
 Route::get('/ventes/create', [VenteController::class, 'create'])->name('ventes.create'); // Formulaire de création
 Route::post('/ventes', [VenteController::class, 'store'])->name('ventes.store'); // Enregistrer une vente
+Route::get('/ventes/{vente}/edit', [VenteController::class, 'edit'])->name('ventes.edit');
+Route::put('/ventes/{vente}', [VenteController::class, 'update'])->name('ventes.update');
 Route::get('/ventes/{vente}', [VenteController::class, 'show'])->name('ventes.show'); // Voir une vente
 Route::get('/ventes/{vente}/facture', [VenteController::class, 'facture'])->name('ventes.facture'); // Facture d'une vente
 Route::get('/ventes/{vente}/bon-livraison-client/pdf', [VenteController::class, 'exportBonLivraisonClientPdf'])
@@ -484,45 +573,80 @@ Route::get('/ventes/{vente}/bon-livraison-client/pdf', [VenteController::class, 
 Route::delete('/ventes/{vente}', [VenteController::class, 'destroy'])->name('ventes.destroy'); // Supprimer une vente
 Route::get('/api/devis/client/{clientId}', [VenteController::class, 'getDevisForClient'])->name('api.devis.client');
 
-// Routes pour les devis
-Route::get('devis/export/pdf', [DevisController::class, 'exportListePdf'])->name('devis.export.pdf');
-Route::resource('devis', DevisController::class);
-Route::post('/devis/{devis}/approve', [DevisController::class, 'approve'])->name('devis.approve');
-Route::post('/devis/{devis}/reject', [DevisController::class, 'reject'])->name('devis.reject');
-Route::get('/devis/{devis}/print', [DevisController::class, 'print'])->name('devis.print');
-Route::get('/api/devis/client/{clientId}', [DevisController::class, 'getDevisForClient'])->name('api.devis.client.controller');
+Route::middleware('auth')->group(function () {
+    Route::get('devis/export/pdf', [DevisController::class, 'exportListePdf'])->name('devis.export.pdf');
+    Route::resource('devis', DevisController::class);
+    Route::post('/devis/{devis}/approve', [DevisController::class, 'approve'])
+        ->middleware('permission:devis.approve')
+        ->name('devis.approve');
+    Route::post('/devis/{devis}/reject', [DevisController::class, 'reject'])
+        ->middleware('permission:devis.reject')
+        ->name('devis.reject');
+    Route::get('/devis/{devis}/print', [DevisController::class, 'print'])->name('devis.print');
+});
+Route::get('/api/devis/client/{clientId}', [DevisController::class, 'getDevisForClient'])->name('api.devis.client.controller')->middleware('auth');
 
-Route::prefix('caisse/')->group(function () {
-    Route::get('brouillard', [CaisseController::class, 'showBrouillardCaisse'])->name('caisse.brouillard');
+Route::middleware('auth')->prefix('caisse/')->group(function () {
+    Route::get('brouillard', [CaisseController::class, 'showBrouillardCaisse'])
+        ->middleware('permission:caisse.brouillard')
+        ->name('caisse.brouillard');
     Route::delete('brouillard/{brouillard}', [CaisseController::class, 'destroyBrouillard'])
-        ->middleware('role:caissier,chef_projet,conducteur_travaux,admin,dg,controleur_caisse')
+        ->middleware('role:caissier,caisse,chef_projet,conducteur_travaux,admin,dg,raf,controleur_caisse')
         ->name('caisse.brouillard.destroy');
     Route::put('brouillard/{brouillard}', [CaisseController::class, 'updateBrouillard'])
-        ->middleware('role:caissier,chef_projet,conducteur_travaux,admin,dg,controleur_caisse')
+        ->middleware('role:caissier,caisse,chef_projet,conducteur_travaux,admin,dg,raf,controleur_caisse')
         ->name('caisse.brouillard.update');
     Route::post('brouillard/remise-a-zero', [CaisseController::class, 'remiseAZeroSoldeCaisse'])
-        ->middleware('role:caissier,chef_projet,conducteur_travaux,admin,dg,controleur_caisse')
+        ->middleware('role:caissier,caisse,chef_projet,conducteur_travaux,admin,dg,raf,controleur_caisse')
         ->name('caisse.brouillard.remiseAZero');
-    Route::get('approvisionnement', [CaisseController::class, 'showApprovisionnementForm'])->name('caisse.approvisionnement');
-    Route::post('saisir-depense', [CaisseController::class, 'saisirDepense'])->name('caisse.saisirDepense');
-    Route::post('approvisionner', [CaisseController::class, 'approvisionnerCaisse'])->name('caisse.approvisionnerCaisse');
-    Route::post('demander-depense', [CaisseController::class, 'demandeDepense'])->name('caisse.demandeDepense');
+    Route::get('approvisionnement', [CaisseController::class, 'indexApprovisionnements'])
+        ->middleware('permission:caisse.approvisionnement')
+        ->name('caisse.approvisionnement');
+    Route::get('approvisionnement/export/pdf', [CaisseController::class, 'exportApprovisionnementsPdf'])
+        ->middleware('permission:caisse.approvisionnement')
+        ->name('caisse.approvisionnement.export.pdf');
+    Route::get('approvisionnement/create', [CaisseController::class, 'showApprovisionnementForm'])
+        ->middleware('permission:caisse.approvisionnement')
+        ->name('caisse.approvisionnement.create');
+    Route::post('saisir-depense', [CaisseController::class, 'saisirDepense'])
+        ->middleware('permission:caisse.saisirDepense')
+        ->name('caisse.saisirDepense');
+    Route::post('approvisionner', [CaisseController::class, 'approvisionnerCaisse'])
+        ->middleware('permission:caisse.approvisionnerCaisse')
+        ->name('caisse.approvisionnerCaisse');
+    Route::post('demander-depense', [CaisseController::class, 'demandeDepense'])
+        ->middleware('permission:caisse.demandeDepense')
+        ->name('caisse.demandeDepense');
+    Route::post('modifier-demande-depense/{demandeId}', [CaisseController::class, 'modifierDemandeDepense'])
+        ->middleware('permission:caisse.demandeDepense')
+        ->name('caisse.modifierDemandeDepense');
     Route::post('enregistrer-depenses-caisse', [CaisseController::class, 'enregistrerDepensesEnCaisse'])
-        ->middleware('role:admin,caissier,controleur_caisse')
+        ->middleware('role:admin,caissier,caisse,controleur_caisse,dg,raf')
         ->name('caisse.enregistrerDepensesEnCaisse');
     Route::post('annuler-demande/{demandeId}', [CaisseController::class, 'annulerDemandeDepense'])
-        ->middleware('role:caissier,chef_projet,conducteur_travaux,admin,dg')
+        ->middleware('role:caissier,caisse,chef_projet,conducteur_travaux,admin,dg,raf')
         ->name('caisse.annulerDemandeDepense');
-    Route::get('voir-demande-depense-pdf/{demandeId}', [CaisseController::class, 'voirDemandeDepensePDF'])->name('caisse.voirDemandeDepensePDF');
+    Route::get('voir-demande-depense-pdf/{demandeId}', [CaisseController::class, 'voirDemandeDepensePDF'])
+        ->middleware('permission:caisse.voirDemandeDepensePDF')
+        ->name('caisse.voirDemandeDepensePDF');
     Route::post('approuver-responsable/{demandeId}', [CaisseController::class, 'approuverParResponsable'])
-        ->middleware('role:chef_projet,conducteur_travaux,admin,dg')
+        ->middleware('role:chef_projet,conducteur_travaux,gestion_projets,admin,dg,raf,caisse,caissier')
         ->name('caisse.approuverParResponsable');
     Route::post('approuver-raf/{demandeId}', [CaisseController::class, 'approuverParRAF'])
-        ->middleware('role:admin,dg')
+        ->middleware('role:admin,dg,raf')
         ->name('caisse.approuverParRAF');
-    Route::get('demandes-en-attente', [CaisseController::class, 'demandesEnAttente'])->name('caisse.demandesEnAttente');
+    Route::post('valider-dg/{demandeId}', [CaisseController::class, 'validerParDG'])
+        ->middleware('role:admin,dg')
+        ->name('caisse.validerParDG');
+    Route::get('demande-depense/{demandeId}', [CaisseController::class, 'voirDemandeDepense'])
+        ->name('caisse.voirDemandeDepense');
+    Route::get('demandes-en-attente', [CaisseController::class, 'demandesEnAttente'])
+        ->middleware('permission:caisse.demandesEnAttente')
+        ->name('caisse.demandesEnAttente');
 });
-Route::get('/demande-depense', [CaisseController::class, 'listerDemandesDepenses'])->name('caisse.demande-liste');
+Route::get('/demande-depense', [CaisseController::class, 'listerDemandesDepenses'])
+    ->middleware(['auth', 'permission:caisse.demande-liste'])
+    ->name('caisse.demande-liste');
 
 Route::get('transferts', [TransfertsStockController::class, 'index'])->name('transferts.index');
 Route::get('transferts/stock-projet/{projet}', [TransfertsStockController::class, 'lignesStockPourProjet'])->name('transferts.stock_projet');
@@ -534,6 +658,25 @@ Route::post('transferts/{transfert}/annuler', [TransfertsStockController::class,
 Route::post('transferts/{transfert}/refuser', [TransfertsStockController::class, 'refuser'])->name('transferts.refuser');
 Route::post('transferts/{transfert}/receptionner', [TransfertsStockController::class, 'receptionner'])->name('transferts.receptionner');
 
+Route::get('/rapports', [RapportController::class, 'index'])->name('rapports.index');
+Route::get('rapports-journaliers/debourse-hierarchie/{contrat}', [RapportJournalierController::class, 'debourseHierarchie'])
+    ->name('rapports-journaliers.debourse-hierarchie');
+Route::resource('rapports-journaliers', RapportJournalierController::class);
+Route::post('rapports-journaliers/{rapports_journalier}/soumettre', [RapportJournalierController::class, 'soumettre'])->name('rapports-journaliers.soumettre');
+Route::post('rapports-journaliers/{rapports_journalier}/approuver', [RapportJournalierController::class, 'approuver'])->name('rapports-journaliers.approuver');
+Route::post('rapports-journaliers/{rapports_journalier}/valider', [RapportJournalierController::class, 'valider'])->name('rapports-journaliers.valider');
+
+Route::get('/rapports-hebdomadaires', [RapportHebdomadaireController::class, 'index'])->name('rapports-hebdomadaires.index');
+Route::post('/rapports-hebdomadaires/generer', [RapportHebdomadaireController::class, 'generer'])->name('rapports-hebdomadaires.generer');
+Route::get('/rapports-hebdomadaires/{rapportHebdomadaire}', [RapportHebdomadaireController::class, 'show'])->name('rapports-hebdomadaires.show');
+Route::get('/rapports-hebdomadaires/{rapportHebdomadaire}/edit', [RapportHebdomadaireController::class, 'edit'])->name('rapports-hebdomadaires.edit');
+Route::put('/rapports-hebdomadaires/{rapportHebdomadaire}', [RapportHebdomadaireController::class, 'update'])->name('rapports-hebdomadaires.update');
+Route::post('/rapports-hebdomadaires/{rapportHebdomadaire}/commenter', [RapportHebdomadaireController::class, 'commenter'])->name('rapports-hebdomadaires.commenter');
+Route::post('/rapports-hebdomadaires/{rapportHebdomadaire}/soumettre', [RapportHebdomadaireController::class, 'soumettre'])->name('rapports-hebdomadaires.soumettre');
+Route::post('/rapports-hebdomadaires/{rapportHebdomadaire}/approuver', [RapportHebdomadaireController::class, 'approuver'])->name('rapports-hebdomadaires.approuver');
+Route::post('/rapports-hebdomadaires/{rapportHebdomadaire}/diffuser', [RapportHebdomadaireController::class, 'diffuser'])->name('rapports-hebdomadaires.diffuser');
+Route::delete('/rapports-hebdomadaires/{rapportHebdomadaire}', [RapportHebdomadaireController::class, 'destroy'])->name('rapports-hebdomadaires.destroy');
+
 Route::get('articles', [ArticleController::class, 'index'])->name('articles.index');
 Route::get('articles/export/pdf', [ArticleController::class, 'exportListePdf'])->name('articles.export.pdf');
 Route::get('articles/create', [ArticleController::class, 'create'])->name('articles.create');
@@ -543,6 +686,7 @@ Route::get('articles/{article}/edit', [ArticleController::class, 'edit'])->name(
 Route::put('articles/{article}', [ArticleController::class, 'update'])->name('articles.update');
 Route::delete('articles/{article}', [ArticleController::class, 'destroy'])->name('articles.destroy');
 Route::get('articles/{article}/stock-details', [ArticleController::class, 'stockDetails'])->name('articles.stock-details');
+Route::get('articles/{article}/ventes-en-cours', [ArticleController::class, 'ventesEnCours'])->name('articles.ventes-en-cours');
 
 Route::prefix('stock')->group(function () {
     Route::get('/export/pdf', [StockProjetController::class, 'exportListePdf'])->name('stock.export.pdf');
@@ -585,6 +729,7 @@ Route::prefix('contrats')->group(function () {
     Route::get('projet/{projetId}/clients', [ContratController::class, 'getClientsByProject'])->name('contrats.clients-by-project');
     Route::get('{id}', [ContratController::class, 'show'])->name('contrats.show');
     Route::get('{contrat}/debourse-sec', [ContratDebourseSecController::class, 'index'])->name('contrats.debourse-sec.index');
+    Route::post('{contrat}/debourse-sec', [ContratDebourseSecController::class, 'store'])->name('contrats.debourse-sec.store');
     Route::get('{contrat}/debourse-sec/{parent}', [ContratDebourseSecController::class, 'show'])->name('contrats.debourse-sec.show');
     Route::get('{contrat}/debourse-sec/parent/{parent}', [ContratDebourseSecController::class, 'showParent'])->name('contrats.debourse-sec.parent.show');
     Route::get('{contrat}/frais-chantier', [ContratFraisChantierController::class, 'index'])->name('contrats.frais-chantier.index');
@@ -592,30 +737,49 @@ Route::prefix('contrats')->group(function () {
     Route::get('{contrat}/frais-chantier/{parent}', [ContratFraisChantierController::class, 'show'])->name('contrats.frais-chantier.show');
     Route::get('{contrat}/frais-chantier/parent/{parent}', [ContratFraisChantierController::class, 'showParent'])->name('contrats.frais-chantier.parent.show');
     Route::post('{contrat}/frais-chantier/{parent}/lignes', [ContratFraisChantierController::class, 'storeLigne'])->name('contrats.frais-chantier.lignes.store');
+    Route::post('{contrat}/frais-chantier/{parent}/soumettre', [ContratFraisChantierController::class, 'soumettre'])->name('contrats.frais-chantier.soumettre');
+    Route::post('{contrat}/frais-chantier/{parent}/approuver', [ContratFraisChantierController::class, 'approuver'])->name('contrats.frais-chantier.approuver');
+    Route::post('{contrat}/frais-chantier/{parent}/rejeter', [ContratFraisChantierController::class, 'rejeter'])->name('contrats.frais-chantier.rejeter');
+    Route::delete('{contrat}/frais-chantier/{parent}', [ContratFraisChantierController::class, 'destroy'])->name('contrats.frais-chantier.destroy');
+
     Route::get('{contrat}/frais-generaux', [ContratFraisGenerauxController::class, 'index'])->name('contrats.frais-generaux.index');
     Route::post('{contrat}/frais-generaux', [ContratFraisGenerauxController::class, 'store'])->name('contrats.frais-generaux.store');
     Route::get('{contrat}/frais-generaux/{parent}', [ContratFraisGenerauxController::class, 'show'])->name('contrats.frais-generaux.show');
     Route::get('{contrat}/frais-generaux/parent/{parent}', [ContratFraisGenerauxController::class, 'showParent'])->name('contrats.frais-generaux.parent.show');
     Route::post('{contrat}/frais-generaux/{parent}/lignes', [ContratFraisGenerauxController::class, 'storeLigne'])->name('contrats.frais-generaux.lignes.store');
+    Route::post('{contrat}/frais-generaux/{parent}/soumettre', [ContratFraisGenerauxController::class, 'soumettre'])->name('contrats.frais-generaux.soumettre');
+    Route::post('{contrat}/frais-generaux/{parent}/approuver', [ContratFraisGenerauxController::class, 'approuver'])->name('contrats.frais-generaux.approuver');
+    Route::post('{contrat}/frais-generaux/{parent}/rejeter', [ContratFraisGenerauxController::class, 'rejeter'])->name('contrats.frais-generaux.rejeter');
+    Route::delete('{contrat}/frais-generaux/{parent}', [ContratFraisGenerauxController::class, 'destroy'])->name('contrats.frais-generaux.destroy');
     Route::get('{contrat}/benefice', [ContratBeneficeController::class, 'index'])->name('contrats.benefice.index');
     Route::get('{contrat}/benefice/{parent}', [ContratBeneficeController::class, 'show'])->name('contrats.benefice.show');
     Route::get('{contrat}/benefice/parent/{parent}', [ContratBeneficeController::class, 'showParent'])->name('contrats.benefice.parent.show');
 
     // Routes pour le déboursé chantier
     Route::get('{contrat}/debourse-chantier', [DebourseChantierController::class, 'index'])->name('contrats.debourse-chantier.index');
+    Route::post('{contrat}/debourse-chantier', [DebourseChantierController::class, 'store'])->name('contrats.debourse-chantier.store');
     Route::get('{contrat}/debourse-chantier/{parent}', [DebourseChantierController::class, 'show'])->name('contrats.debourse-chantier.show');
     Route::get('{contrat}/debourse-chantier/parent/{parent}', [DebourseChantierController::class, 'showParent'])->name('contrats.debourse-chantier.parent.show');
     Route::post('{contrat}/debourse-chantier/{parent}/lignes', [DebourseChantierController::class, 'storeLigne'])->name('contrats.debourse-chantier.lignes.store');
+    Route::post('{contrat}/debourse-chantier/{parent}/lignes/batch', [DebourseChantierController::class, 'storeLignesBatch'])->name('contrats.debourse-chantier.lignes.batch');
+    Route::put('{contrat}/debourse-chantier/{parent}/lignes/{ligne}', [DebourseChantierController::class, 'updateLigne'])->name('contrats.debourse-chantier.lignes.update');
     Route::delete('{contrat}/debourse-chantier/{parent}/lignes/{ligne}', [DebourseChantierController::class, 'destroyLigne'])->name('contrats.debourse-chantier.lignes.destroy');
+    Route::post('{contrat}/debourse-chantier/{parent}/soumettre', [DebourseChantierController::class, 'soumettre'])->name('contrats.debourse-chantier.soumettre');
+    Route::post('{contrat}/debourse-chantier/{parent}/approuver', [DebourseChantierController::class, 'approuver'])->name('contrats.debourse-chantier.approuver');
+    Route::post('{contrat}/debourse-chantier/{parent}/rejeter', [DebourseChantierController::class, 'rejeter'])->name('contrats.debourse-chantier.rejeter');
+    Route::post('{contrat}/debourse-chantier/{parent}/deverrouiller', [DebourseChantierController::class, 'deverrouiller'])->name('contrats.debourse-chantier.deverrouiller');
+    Route::delete('{contrat}/debourse-chantier/{parent}', [DebourseChantierController::class, 'destroy'])->name('contrats.debourse-chantier.destroy');
 });
 // Route::get('/contrats/{id}', [ContratController::class, 'show'])->name('contrats.show');
 
-Route::get('/config-global', [ConfigGlobalController::class, 'index'])->name('config-global.index');
-Route::get('/config-global/create', [ConfigGlobalController::class, 'create'])->name('config-global.create');
-Route::post('/config-global', [ConfigGlobalController::class, 'store'])->name('config-global.store');
-Route::get('/config-global/{configGlobal}/edit', [ConfigGlobalController::class, 'edit'])->name('config-global.edit');
-Route::put('/config-global/{configGlobal}', [ConfigGlobalController::class, 'update'])->name('config-global.update');
-Route::delete('/config-global/{configGlobal}', [ConfigGlobalController::class, 'destroy'])->name('config-global.destroy');
+Route::middleware(['auth', 'permission'])->group(function () {
+    Route::get('/config-global', [ConfigGlobalController::class, 'index'])->name('config-global.index');
+    Route::get('/config-global/create', [ConfigGlobalController::class, 'create'])->name('config-global.create');
+    Route::post('/config-global', [ConfigGlobalController::class, 'store'])->name('config-global.store');
+    Route::get('/config-global/{configGlobal}/edit', [ConfigGlobalController::class, 'edit'])->name('config-global.edit');
+    Route::put('/config-global/{configGlobal}', [ConfigGlobalController::class, 'update'])->name('config-global.update');
+    Route::delete('/config-global/{configGlobal}', [ConfigGlobalController::class, 'destroy'])->name('config-global.destroy');
+});
 
 Route::get('/corpsmetiers', [CorpsMetierController::class, 'index'])->name('corpsmetiers.index');
 Route::get('/corpsmetiers/create', [CorpsMetierController::class, 'create'])->name('corpsmetiers.create');
@@ -675,11 +839,15 @@ Route::post('/projets/select-for-contract', [ProjetController::class, 'selectFor
 Route::get('sous_categories', [SousCategorieController::class, 'index'])->name('sous_categories.index'); // Liste des sous-catégories
 Route::get('sous_categories/create', [SousCategorieController::class, 'create'])->name('sous_categories.create'); // Formulaire de création
 Route::post('sous_categories', [SousCategorieController::class, 'store'])->name('sous_categories.store'); // Sauvegarder une sous-catégorie
+Route::get('sous_categories/{sousCategorie}/edit', [SousCategorieController::class, 'edit'])->name('sous_categories.edit');
+Route::put('sous_categories/{sousCategorie}', [SousCategorieController::class, 'update'])->name('sous_categories.update');
 Route::delete('sous_categories/{sousCategorie}', [SousCategorieController::class, 'destroy'])->name('sous_categories.destroy'); // Supprimer une sous-catégorie
 
 Route::get('categories', [CategoryController::class, 'index'])->name('categories.index'); // Liste des catégories
 Route::get('categories/create', [CategoryController::class, 'create'])->name('categories.create'); // Formulaire de création
 Route::post('categories', [CategoryController::class, 'store'])->name('categories.store'); // Sauvegarder une catégorie
+Route::get('categories/{category}/edit', [CategoryController::class, 'edit'])->name('categories.edit');
+Route::put('categories/{category}', [CategoryController::class, 'update'])->name('categories.update');
 Route::delete('categories/{category}', [CategoryController::class, 'destroy'])->name('categories.destroy'); // Supprimer une catégorie
 
 Route::get('secteur_activites', [SecteurActiviteController::class, 'index'])->name('secteur_activites.index'); // Lister les secteurs
@@ -757,6 +925,8 @@ Route::middleware('auth')->prefix('banque')->name('banque.')->group(function () 
     Route::get('mouvements', [MouvementBancaireController::class, 'index'])->name('mouvements.index');
     Route::get('mouvements/create', [MouvementBancaireController::class, 'create'])->name('mouvements.create');
     Route::post('mouvements', [MouvementBancaireController::class, 'store'])->name('mouvements.store');
+    Route::get('mouvements/{mouvementBancaire}', [MouvementBancaireController::class, 'show'])->name('mouvements.show');
+    Route::get('mouvements/{mouvementBancaire}/pdf', [MouvementBancaireController::class, 'pdf'])->name('mouvements.pdf');
     Route::get('mouvements/{mouvementBancaire}/edit', [MouvementBancaireController::class, 'edit'])->name('mouvements.edit');
     Route::put('mouvements/{mouvementBancaire}', [MouvementBancaireController::class, 'update'])->name('mouvements.update');
     Route::delete('mouvements/{mouvementBancaire}', [MouvementBancaireController::class, 'destroy'])->name('mouvements.destroy');
@@ -768,6 +938,11 @@ Route::middleware('auth')->prefix('banque')->name('banque.')->group(function () 
 Route::middleware('auth')->prefix('bu-budget')->name('bu-budget.')->group(function () {
     Route::get('/', [BuBudgetExcelController::class, 'index'])->name('index');
     Route::post('/', [BuBudgetExcelController::class, 'store'])->name('store');
+    Route::post('{budget}/valider', [BuBudgetExcelController::class, 'valider'])->name('valider');
+    Route::post('{budget}/revision/demander', [BuBudgetExcelController::class, 'demanderRevision'])->name('revision.demander');
+    Route::post('revision/{revision}/accepter', [BuBudgetExcelController::class, 'accepterRevision'])->name('revision.accepter');
+    Route::post('revision/{revision}/refuser', [BuBudgetExcelController::class, 'refuserRevision'])->name('revision.refuser');
+    Route::post('revision/{revision}/cloturer', [BuBudgetExcelController::class, 'cloturerRevision'])->name('revision.cloturer');
     Route::get('{budget}', [BuBudgetExcelController::class, 'show'])->name('show');
     Route::post('{budget}/rows', [BuBudgetExcelController::class, 'addRow'])->name('rows.store');
     Route::patch('{budget}/rows/{row}', [BuBudgetExcelController::class, 'updateRow'])->name('rows.update');
@@ -789,7 +964,9 @@ Route::get('/sublayouts_caisse', function () {
         ->orderBy('id', 'desc')
         ->get();
 
-    return view('sublayouts.caisse', compact('bus', 'brouillardCaisse'));
+    $formData = \App\Support\DemandeDepenseFormData::forView();
+
+    return view('sublayouts.caisse', array_merge(compact('bus', 'brouillardCaisse'), $formData));
 })->name('sublayouts_caisse')->middleware('auth');
 
 Route::get('/sublayouts_clientfournisseur', function () {
@@ -836,36 +1013,91 @@ Route::middleware('auth')->group(function () {
     Route::put('/planning/{planning}', [App\Http\Controllers\PlanningController::class, 'update'])->name('planning.update');
     Route::delete('/planning/{planning}', [App\Http\Controllers\PlanningController::class, 'destroy'])->name('planning.destroy');
     Route::post('/planning/{planning}/update-field', [App\Http\Controllers\PlanningController::class, 'updateField'])->name('planning.updateField');
+    Route::post('/planning/soumettre', [App\Http\Controllers\PlanningController::class, 'soumettre'])->name('planning.soumettre');
+    Route::post('/planning/valider', [App\Http\Controllers\PlanningController::class, 'valider'])->name('planning.valider');
+    Route::post('/planning/refuser', [App\Http\Controllers\PlanningController::class, 'refuser'])->name('planning.refuser');
+    Route::post('/planning/mise-a-jour', [App\Http\Controllers\PlanningController::class, 'miseAJour'])->name('planning.mise-a-jour');
+
+    Route::get('/jours-feries', [App\Http\Controllers\JourFerieController::class, 'index'])->name('jours-feries.index');
+    Route::post('/jours-feries', [App\Http\Controllers\JourFerieController::class, 'store'])->name('jours-feries.store');
+    Route::delete('/jours-feries/{jourFerie}', [App\Http\Controllers\JourFerieController::class, 'destroy'])->name('jours-feries.destroy');
 });
 
 // Routes pour le suivi des tâches
 Route::middleware('auth')->group(function () {
-    Route::get('/taches', [App\Http\Controllers\TacheController::class, 'index'])->name('taches.index');
+    Route::get('/taches', [App\Http\Controllers\TacheController::class, 'index'])
+        ->middleware('permission:taches.index')
+        ->name('taches.index');
     Route::get('/taches/debug', function () {
         return view('taches.debug');
-    })->name('taches.debug');
+    })->middleware('role:admin,dg')->name('taches.debug');
 
-    // Routes pour les lots
-    Route::post('/taches/lots', [App\Http\Controllers\TacheController::class, 'storeLot'])->name('taches.storeLot');
-
-    // Routes pour les niveaux
-    Route::post('/taches/niveaux', [App\Http\Controllers\TacheController::class, 'storeNiveau'])->name('taches.storeNiveau');
+    Route::post('/taches/lots', [App\Http\Controllers\TacheController::class, 'storeLot'])
+        ->middleware('permission:taches.storeLot')
+        ->name('taches.storeLot');
+    Route::delete('/taches/lots/{lot}', [App\Http\Controllers\TacheController::class, 'destroyLot'])
+        ->middleware('permission:taches.storeLot')
+        ->name('taches.destroyLot');
+    Route::post('/taches/niveaux', [App\Http\Controllers\TacheController::class, 'storeNiveau'])
+        ->middleware('permission:taches.storeNiveau')
+        ->name('taches.storeNiveau');
+    Route::delete('/taches/niveaux/{niveau}', [App\Http\Controllers\TacheController::class, 'destroyNiveau'])
+        ->middleware('permission:taches.storeNiveau')
+        ->name('taches.destroyNiveau');
     Route::get('/taches/niveaux/{lotId}', [App\Http\Controllers\TacheController::class, 'getNiveauxByLot'])->name('taches.getNiveauxByLot');
-
-    // Routes pour les localisations
-    Route::post('/taches/localisations', [App\Http\Controllers\TacheController::class, 'storeLocalisation'])->name('taches.storeLocalisation');
-    Route::get('/taches/localisations/{niveauId}', [App\Http\Controllers\TacheController::class, 'getLocalisationsByNiveau'])->name('taches.getLocalisationsByNiveau');
-
-    // Routes pour les corps de métier
-    Route::post('/taches/corps-de-metiers', [App\Http\Controllers\TacheController::class, 'storeCorpsDeMetier'])->name('taches.storeCorpsDeMetier');
-    Route::get('/taches/corps-de-metiers/{localisationId}', [App\Http\Controllers\TacheController::class, 'getCorpsDeMetiersByLocalisation'])->name('taches.getCorpsDeMetiersByLocalisation');
-
-    // Routes pour les tâches
-    Route::post('/taches', [App\Http\Controllers\TacheController::class, 'storeTache'])->name('taches.storeTache');
-    Route::put('/taches/{tache}', [App\Http\Controllers\TacheController::class, 'updateTache'])->name('taches.updateTache');
-    Route::delete('/taches/{tache}', [App\Http\Controllers\TacheController::class, 'deleteTache'])->name('taches.deleteTache');
-    Route::post('/taches/{tache}/update-field', [App\Http\Controllers\TacheController::class, 'updateField'])->name('taches.updateField');
+    Route::post('/taches/localisations', [App\Http\Controllers\TacheController::class, 'storeLocalisation'])
+        ->middleware('permission:taches.storeLocalisation')
+        ->name('taches.storeLocalisation');
+    Route::delete('/taches/localisations/{localisation}', [App\Http\Controllers\TacheController::class, 'destroyLocalisation'])
+        ->middleware('permission:taches.storeLocalisation')
+        ->name('taches.destroyLocalisation');
+    Route::get('/taches/localisations/{niveauId}', [App\Http\Controllers\TacheController::class, 'getLocalisationsByNiveau'])
+        ->middleware('permission:taches.getLocalisationsByNiveau')
+        ->name('taches.getLocalisationsByNiveau');
+    Route::post('/taches/corps-de-metiers', [App\Http\Controllers\TacheController::class, 'storeCorpsDeMetier'])
+        ->middleware('permission:taches.storeCorpsDeMetier')
+        ->name('taches.storeCorpsDeMetier');
+    Route::get('/taches/corps-de-metiers/{localisationId}', [App\Http\Controllers\TacheController::class, 'getCorpsDeMetiersByLocalisation'])
+        ->middleware('permission:taches.getCorpsDeMetiersByLocalisation')
+        ->name('taches.getCorpsDeMetiersByLocalisation');
+    Route::post('/taches', [App\Http\Controllers\TacheController::class, 'storeTache'])
+        ->middleware('permission:taches.storeTache')
+        ->name('taches.storeTache');
+    Route::put('/taches/{tache}', [App\Http\Controllers\TacheController::class, 'updateTache'])
+        ->middleware('permission:taches.updateTache')
+        ->name('taches.updateTache');
+    Route::delete('/taches/{tache}', [App\Http\Controllers\TacheController::class, 'deleteTache'])
+        ->middleware('permission:taches.deleteTache')
+        ->name('taches.deleteTache');
+    Route::post('/taches/{tache}/update-field', [App\Http\Controllers\TacheController::class, 'updateField'])
+        ->middleware('permission:taches.updateField')
+        ->name('taches.updateField');
+    Route::post('/taches/{tache}/terminer', [App\Http\Controllers\TacheController::class, 'marquerTermine'])
+        ->middleware('permission:taches.updateTache')
+        ->name('taches.terminer');
+    Route::get('/taches/{tache}/commentaires', [App\Http\Controllers\TacheController::class, 'commentaires'])
+        ->middleware('permission:taches.index')
+        ->name('taches.commentaires');
+    Route::post('/taches/{tache}/commentaires', [App\Http\Controllers\TacheController::class, 'storeCommentaire'])
+        ->middleware('permission:taches.updateTache')
+        ->name('taches.storeCommentaire');
+    Route::delete('/taches/{tache}/commentaires/{commentaire}', [App\Http\Controllers\TacheController::class, 'deleteCommentaire'])
+        ->middleware('permission:taches.updateTache')
+        ->name('taches.deleteCommentaire');
+    Route::get('/taches/{tache}/images', [App\Http\Controllers\TacheController::class, 'images'])
+        ->middleware('permission:taches.index')
+        ->name('taches.images');
+    Route::post('/taches/{tache}/images', [App\Http\Controllers\TacheController::class, 'storeImages'])
+        ->middleware('permission:taches.updateTache')
+        ->name('taches.storeImages');
+    Route::delete('/taches/{tache}/images', [App\Http\Controllers\TacheController::class, 'deleteImage'])
+        ->middleware('permission:taches.updateTache')
+        ->name('taches.deleteImage');
 });
+
+Route::get('/tache-media/{path}', [App\Http\Controllers\TacheController::class, 'media'])
+    ->where('path', '.*')
+    ->name('taches.media');
 
 Route::get('/', function () {
     return view('auth.login');
@@ -915,26 +1147,44 @@ Route::post('/dqe/{dqe}/ligne-benefice/generate', [LigneBeneficeController::clas
 Route::get('/dqe/{dqe}/ligne-benefice', [LigneBeneficeController::class, 'index'])->name('ligne-benefice.index');
 
 Route::get('/articles/search', function (Request $request) {
-    $search = $request->get('q', '');
+    $search = trim((string) $request->get('q', ''));
+    $limit = min(50, max(1, (int) $request->get('limit', 20)));
 
     $articles = \App\Models\Article::with('uniteMesure')
-        ->where('nom', 'like', "%{$search}%")
-        ->orWhere('reference', 'like', "%{$search}%")
-        ->limit(10)
+        ->when($search !== '', function ($query) use ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('nom', 'like', "%{$search}%")
+                    ->orWhere('reference', 'like', "%{$search}%")
+                    ->orWhere('id', $search)
+                    ->orWhereHas('uniteMesure', function ($uq) use ($search) {
+                        $uq->where('nom', 'like', "%{$search}%");
+                    });
+            });
+        })
+        ->orderBy('nom')
+        ->limit($limit)
         ->get()
         ->map(function ($article) {
+            $unite = $article->uniteMesure->nom ?? 'Unité';
+            $label = trim(($article->reference ? $article->reference.' — ' : '').$article->nom.' ('.$unite.')');
+
             return [
                 'id' => $article->id,
+                'text' => $label,
                 'nom' => $article->nom,
                 'reference' => $article->reference,
-                'unite_mesure' => $article->uniteMesure ? $article->uniteMesure->nom : 'Unité',
-                'unite_mesure_id' => $article->uniteMesure ? $article->uniteMesure->id : null,
+                'designation' => $article->nom,
+                'unite' => $unite,
+                'unite_mesure' => $unite,
+                'unite_mesure_id' => $article->uniteMesure->id ?? null,
+                'prix' => $article->prix_unitaire,
                 'prix_unitaire' => $article->prix_unitaire,
+                'label' => $label,
             ];
         });
 
-    return response()->json($articles);
-})->name('articles.search');;
+    return response()->json(['results' => $articles->values()]);
+})->middleware('auth')->name('articles.search');
 
 // Route pour vérifier les mises à jour
 Route::get('/check-updates', function () {
@@ -950,8 +1200,34 @@ Route::get('/comptabilite', function () {
 })->name('comptabilite.index')->middleware('auth');
 
 // Routes pour les guides utilisateurs
-Route::get('/guides', function () {
-    return view('guides.index');
-})->name('guides.index')->middleware('auth');
+Route::get('/guide-media/{path}', [GuideController::class, 'media'])
+    ->where('path', '.*')
+    ->name('guides.media');
+
+Route::middleware('auth')->group(function () {
+    Route::get('/guides.index', fn () => redirect()->route('guides.index'));
+    Route::get('/guides', [GuideController::class, 'index'])->name('guides.index');
+
+    Route::middleware('role:admin')->group(function () {
+        Route::get('/guides/create', [GuideController::class, 'create'])->name('guides.create');
+        Route::post('/guides/upload-image', [GuideController::class, 'uploadImage'])->name('guides.upload-image');
+        Route::post('/guides', [GuideController::class, 'store'])->name('guides.store');
+        Route::get('/guides/{guide}/edit', [GuideController::class, 'edit'])->name('guides.edit');
+        Route::put('/guides/{guide}', [GuideController::class, 'update'])->name('guides.update');
+        Route::delete('/guides/{guide}', [GuideController::class, 'destroy'])->name('guides.destroy');
+    });
+
+    Route::get('/guides/{guide}', [GuideController::class, 'show'])->name('guides.show');
+});
 
 // Routes pour les lignes de prestations
+
+/*
+ * Repli pour les fichiers de storage/app/public.
+ * Sur les hébergements où le lien symbolique public/storage est refusé (403),
+ * les fichiers restent accessibles via cette route sans changer les URLs.
+ * Déclarée en dernier pour ne jamais masquer une autre route.
+ */
+Route::get('storage/{path}', [StorageFileController::class, 'show'])
+    ->where('path', '.*')
+    ->name('storage.file');

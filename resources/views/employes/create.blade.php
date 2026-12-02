@@ -188,6 +188,21 @@
                     </div>
                     
                     <div class="col-md-6 mb-3">
+                        <label for="responsable_hierarchique_id" class="form-label">Responsable hiérarchique</label>
+                        <select class="form-select @error('responsable_hierarchique_id') is-invalid @enderror" id="responsable_hierarchique_id" name="responsable_hierarchique_id">
+                            <option value="">Sélectionner</option>
+                            @foreach($responsables as $responsable)
+                                <option value="{{ $responsable->id }}" {{ (string) old('responsable_hierarchique_id') === (string) $responsable->id ? 'selected' : '' }}>
+                                    {{ trim(($responsable->prenom ?? '').' '.($responsable->nom ?? '')) }}@if($responsable->poste) — {{ $responsable->poste }}@endif
+                                </option>
+                            @endforeach
+                        </select>
+                        @error('responsable_hierarchique_id')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                        @enderror
+                    </div>
+
+                    <div class="col-md-6 mb-3">
                         <label for="date_embauche" class="form-label">Date d'Embauche</label>
                         <input type="date" class="form-control @error('date_embauche') is-invalid @enderror" 
                                id="date_embauche" name="date_embauche" value="{{ old('date_embauche') }}">

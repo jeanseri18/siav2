@@ -8,7 +8,10 @@ use App\Models\Contrat;
 use App\Models\User;
 use App\Models\ClientFournisseur;
 use App\Models\Article;
-use App\Models\UniteMesure;use App\Models\StockProjet;
+use App\Models\UniteMesure;
+use App\Models\StockProjet;
+use App\Models\DebourseChantier;
+use App\Models\DebourseChantierParent;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -18,13 +21,33 @@ class DemandeRavitaillementController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
-        $demandes = DemandeRavitaillement::with(['contrat', 'demandeur', 'approbateur'])
-            ->orderBy('created_at', 'desc')
-            ->paginate(15);
-            
-        return view('demandes_ravitaillement.index', compact('demandes'));
+        $onglet = $request->get('onglet', 'en_cours');
+        if (! in_array($onglet, ['en_cours', 'livre', 'rejete'], true)) {
+            $onglet = 'en_cours';
+        }
+
+        $query = DemandeRavitaillement::with(['contrat', 'demandeur', 'approbateur'])
+            ->orderBy('created_at', 'desc');
+
+        if ($onglet === 'livre') {
+            $query->whereIn('statut', ['livree', 'receptionnee']);
+        } elseif ($onglet === 'rejete') {
+            $query->where('statut', 'rejetee');
+        } else {
+            $query->whereNotIn('statut', ['livree', 'receptionnee', 'rejetee']);
+        }
+
+        $counts = [
+            'en_cours' => DemandeRavitaillement::whereNotIn('statut', ['livree', 'receptionnee', 'rejetee'])->count(),
+            'livre' => DemandeRavitaillement::whereIn('statut', ['livree', 'receptionnee'])->count(),
+            'rejete' => DemandeRavitaillement::where('statut', 'rejetee')->count(),
+        ];
+
+        $demandes = $query->paginate(15)->appends(['onglet' => $onglet]);
+
+        return view('demandes_ravitaillement.index', compact('demandes', 'onglet', 'counts'));
     }
 
     /**
@@ -33,17 +56,79 @@ class DemandeRavitaillementController extends Controller
     public function create()
     {
         $contratSessionId = session('contrat_id');
-        
-        if (!$contratSessionId) {
+
+        if (! $contratSessionId) {
             return redirect()->route('demandes-ravitaillement.index')
                 ->with('error', 'Aucun contrat sélectionné en session. Veuillez sélectionner un contrat.');
         }
-        
-        $contrats = Contrat::with('client')->get();
-        $articles = Article::with('uniteMesure')->get();
-        $unitesMesure = UniteMesure::all();
-        
-        return view('demandes_ravitaillement.create', compact('contrats', 'articles', 'unitesMesure', 'contratSessionId'));
+
+        $contrat = Contrat::findOrFail($contratSessionId);
+        $dcParents = DebourseChantierParent::with(['lignes.rubrique.sousCategorie.categorie', 'dqe'])
+            ->where('contrat_id', $contratSessionId)
+            ->whereIn('statut', [
+                DebourseChantierParent::STATUT_VALIDE,
+                DebourseChantierParent::STATUT_SOUMIS,
+                DebourseChantierParent::STATUT_BROUILLON,
+            ])
+            ->orderByDesc('id')
+            ->get();
+
+        // Préférer le DC validé s'il existe
+        $dcParent = $dcParents->first(fn ($p) => $p->statut === DebourseChantierParent::STATUT_VALIDE)
+            ?? $dcParents->first();
+
+        if (! $dcParent || $dcParent->lignes->isEmpty()) {
+            return redirect()->route('demandes-ravitaillement.index')
+                ->with('error', 'Aucun déboursé chantier avec lignes disponible pour ce contrat.');
+        }
+
+        // Quantités déjà demandées (non rejetées) par ligne DC
+        $dejaDemandees = LigneDemandeRavitaillement::query()
+            ->whereNotNull('debourse_chantier_id')
+            ->whereHas('demandeRavitaillement', function ($q) use ($contratSessionId) {
+                $q->where('contrat_id', $contratSessionId)
+                    ->whereNotIn('statut', ['rejetee']);
+            })
+            ->selectRaw('debourse_chantier_id, SUM(quantite_demandee) as total')
+            ->groupBy('debourse_chantier_id')
+            ->pluck('total', 'debourse_chantier_id');
+
+        $lignesDc = $dcParent->lignes->map(function ($ligne) use ($dejaDemandees) {
+            $article = null;
+            if ($ligne->article_id) {
+                $article = Article::with('uniteMesure')->find($ligne->article_id);
+            }
+            if (! $article) {
+                $article = Article::with('uniteMesure')
+                    ->where(function ($q) use ($ligne) {
+                        $q->where('nom', $ligne->designation);
+                        if (! empty($ligne->reference)) {
+                            $q->orWhere('reference', $ligne->reference);
+                        }
+                    })
+                    ->first();
+            }
+
+            $consomme = (float) ($dejaDemandees[$ligne->id] ?? 0);
+            $maxRestant = max(0, (float) $ligne->quantite - $consomme);
+
+            return [
+                'dc_ligne_id' => $ligne->id,
+                'article_id' => $article?->id,
+                'reference' => $ligne->reference ?: ($article?->reference ?? ''),
+                'designation' => $ligne->designation,
+                'unite' => $ligne->unite,
+                'unite_mesure_id' => $article?->unite_mesure_id,
+                'qte_prevue' => (float) $ligne->quantite,
+                'qte_deja' => $consomme,
+                'qte_max' => $maxRestant,
+                'rubrique' => $ligne->rubrique,
+            ];
+        })->filter(fn ($l) => $l['article_id'] && $l['qte_max'] > 0)->values();
+
+        return view('demandes_ravitaillement.create', compact(
+            'contrat', 'contratSessionId', 'dcParent', 'lignesDc'
+        ));
     }
 
     /**
@@ -63,23 +148,57 @@ class DemandeRavitaillementController extends Controller
             'description' => 'nullable|string',
             'priorite' => 'required|in:basse,normale,haute,urgente',
             'date_demande' => 'required|date',
-            'date_livraison_souhaitee' => 'nullable|date|after:date_demande',
+            'date_livraison_souhaitee' => 'nullable|date|after_or_equal:date_demande',
             'commentaires' => 'nullable|string',
             'lignes' => 'required|array|min:1',
-            'lignes.*.article_id' => 'required|exists:articles,id',
-            'lignes.*.quantite_demandee' => 'required|numeric|min:0.001',
-            'lignes.*.unite_mesure_id' => 'nullable|exists:unite_mesures,id'
+            'lignes.*.selected' => 'nullable',
+            'lignes.*.article_id' => 'nullable|exists:articles,id',
+            'lignes.*.debourse_chantier_id' => 'nullable|exists:debourse_chantiers,id',
+            'lignes.*.quantite_demandee' => 'nullable|numeric|min:0',
+            'lignes.*.unite_mesure_id' => 'nullable|exists:unite_mesures,id',
+        ], [
+            'date_livraison_souhaitee.after_or_equal' => 'La date de livraison souhaitée ne peut pas être antérieure à la date de demande.',
         ]);
-        
+
         $contratId = session('contrat_id');
-        
-        if (!$contratId) {
+        if (! $contratId) {
             return back()->withInput()->withErrors(['error' => 'Aucun contrat sélectionné en session.']);
         }
-        
+
+        $selectedLignes = collect($request->lignes)
+            ->filter(fn ($l) => ! empty($l['selected']) && (float) ($l['quantite_demandee'] ?? 0) > 0)
+            ->values();
+
+        if ($selectedLignes->isEmpty()) {
+            return back()->withInput()->withErrors(['error' => 'Cochez au moins une ligne et saisissez une quantité souhaitée.']);
+        }
+
+        foreach ($selectedLignes as $ligne) {
+            if (empty($ligne['article_id']) || empty($ligne['debourse_chantier_id'])) {
+                return back()->withInput()->withErrors(['error' => 'Ligne invalide : article ou déboursé manquant.']);
+            }
+        }
+
         DB::beginTransaction();
-        
+
         try {
+            foreach ($selectedLignes as $ligne) {
+                $dc = DebourseChantier::findOrFail($ligne['debourse_chantier_id']);
+                $deja = (float) LigneDemandeRavitaillement::query()
+                    ->where('debourse_chantier_id', $dc->id)
+                    ->whereHas('demandeRavitaillement', function ($q) use ($contratId) {
+                        $q->where('contrat_id', $contratId)->whereNotIn('statut', ['rejetee']);
+                    })
+                    ->sum('quantite_demandee');
+
+                $qte = (float) $ligne['quantite_demandee'];
+                if (($deja + $qte) - 0.0001 > (float) $dc->quantite) {
+                    throw new \Exception(
+                        "Quantité trop élevée pour « {$dc->designation} » (max restant: ".max(0, $dc->quantite - $deja).').'
+                    );
+                }
+            }
+
             $demande = DemandeRavitaillement::create([
                 'reference' => $request->reference,
                 'objet' => $request->objet,
@@ -90,29 +209,31 @@ class DemandeRavitaillementController extends Controller
                 'date_livraison_souhaitee' => $request->date_livraison_souhaitee,
                 'contrat_id' => $contratId,
                 'demandeur_id' => Auth::id(),
-                'commentaires' => $request->commentaires
+                'commentaires' => $request->commentaires,
             ]);
-            
-            foreach ($request->lignes as $ligne) {
+
+            foreach ($selectedLignes as $ligne) {
                 LigneDemandeRavitaillement::create([
                     'demande_ravitaillement_id' => $demande->id,
                     'article_id' => $ligne['article_id'],
+                    'debourse_chantier_id' => $ligne['debourse_chantier_id'],
                     'quantite_demandee' => $ligne['quantite_demandee'],
-                    'unite_mesure_id' => $ligne['unite_mesure_id'] ?? null
+                    'unite_mesure_id' => $ligne['unite_mesure_id'] ?? null,
                 ]);
             }
-            
-            // Pas de calcul de montant pour les demandes internes
-            $demande->update(['montant_estime' => 0]);
-            
+
+            if (\Illuminate\Support\Facades\Schema::hasColumn('demandes_ravitaillement', 'montant_estime')) {
+                $demande->update(['montant_estime' => 0]);
+            }
+
             DB::commit();
-            
+
             return redirect()->route('demandes-ravitaillement.index')
                 ->with('success', 'Demande de ravitaillement créée avec succès.');
-                
         } catch (\Exception $e) {
             DB::rollback();
-            return back()->withInput()->withErrors(['error' => 'Erreur lors de la création de la demande.']);
+
+            return back()->withInput()->withErrors(['error' => $e->getMessage()]);
         }
     }
 
@@ -181,12 +302,14 @@ class DemandeRavitaillementController extends Controller
             'description' => 'nullable|string',
             'priorite' => 'required|in:basse,normale,haute,urgente',
             'date_demande' => 'required|date',
-            'date_livraison_souhaitee' => 'nullable|date|after:date_demande',
+            'date_livraison_souhaitee' => 'nullable|date|after_or_equal:date_demande',
             'commentaires' => 'nullable|string',
             'lignes' => 'required|array|min:1',
             'lignes.*.article_id' => 'required|exists:articles,id',
             'lignes.*.quantite_demandee' => 'required|numeric|min:0.001',
             'lignes.*.unite_mesure_id' => 'nullable|exists:unite_mesures,id'
+        ], [
+            'date_livraison_souhaitee.after_or_equal' => 'La date de livraison souhaitée ne peut pas être antérieure à la date de demande.',
         ]);
         
         DB::beginTransaction();
@@ -377,12 +500,26 @@ class DemandeRavitaillementController extends Controller
      */
     public function receptionner(Request $request, DemandeRavitaillement $demandeRavitaillement)
     {
+        if (! in_array($demandeRavitaillement->statut, ['livree', 'en_cours'], true)) {
+            return back()->with('error', 'Seules les demandes livrées (ou en cours de livraison) peuvent être réceptionnées.');
+        }
+
+        // Normaliser les décimales saisies avec une virgule (ex. 100,000 → 100.000)
+        $lignesInput = collect($request->input('lignes', []))->map(function ($row) {
+            if (isset($row['quantite_recue']) && is_string($row['quantite_recue'])) {
+                $row['quantite_recue'] = str_replace([' ', ','], ['', '.'], $row['quantite_recue']);
+            }
+
+            return $row;
+        })->all();
+        $request->merge(['lignes' => $lignesInput]);
+
         $request->validate([
-            'lignes' => 'required|array',
+            'lignes' => 'required|array|min:1',
             'lignes.*.id' => 'required|exists:lignes_demande_ravitaillement,id',
             'lignes.*.quantite_recue' => 'required|numeric|min:0',
-            'lignes.*.motif_retour' => 'nullable|string',
-            'date_reception' => 'required|date'
+            'lignes.*.motif_retour' => 'nullable|string|max:500',
+            'date_reception' => 'required|date',
         ]);
 
         DB::beginTransaction();
@@ -390,42 +527,76 @@ class DemandeRavitaillementController extends Controller
         try {
             $receptionDetails = [
                 'date' => $request->date_reception,
-                'items' => []
+                'user_id' => Auth::id(),
+                'items' => [],
             ];
-            
+
             $retourNecessaire = false;
 
             foreach ($request->lignes as $data) {
-                $ligne = LigneDemandeRavitaillement::findOrFail($data['id']);
-                $quantiteRecue = $data['quantite_recue'];
-                $quantiteRetournee = max(0, $ligne->quantite_livree - $quantiteRecue);
+                $ligne = LigneDemandeRavitaillement::where('demande_ravitaillement_id', $demandeRavitaillement->id)
+                    ->findOrFail($data['id']);
+
+                if ((float) $ligne->quantite_livree <= 0) {
+                    continue;
+                }
+
+                $quantiteRecue = min((float) $data['quantite_recue'], (float) $ligne->quantite_livree);
+                $quantiteRetournee = max(0, (float) $ligne->quantite_livree - $quantiteRecue);
+                $motif = trim((string) ($data['motif_retour'] ?? ''));
+
+                if ($quantiteRetournee > 0 && $motif === '') {
+                    throw new \Exception('Un motif est obligatoire pour l\'article « '.($ligne->article->nom ?? $ligne->id).' » (écart entre livré et reçu).');
+                }
+
+                $ligne->update([
+                    'quantite_recue' => $quantiteRecue,
+                    'quantite_retournee' => $quantiteRetournee,
+                    'retour_valide' => $quantiteRetournee <= 0,
+                    'commentaires' => $motif !== ''
+                        ? trim(($ligne->commentaires ? $ligne->commentaires."\n" : '').'Réception: '.$motif)
+                        : $ligne->commentaires,
+                ]);
 
                 $receptionDetails['items'][$ligne->id] = [
                     'recu' => $quantiteRecue,
                     'retour' => $quantiteRetournee,
-                    'motif' => $data['motif_retour'] ?? null
+                    'motif' => $motif !== '' ? $motif : null,
                 ];
 
                 if ($quantiteRetournee > 0) {
                     $retourNecessaire = true;
                 }
             }
-            
-            // Stocker les détails de réception dans le commentaire (JSON encode)
-            // On ajoute au commentaire existant ou on utilise un format spécifique
-            $newComment = "RECEPTION_LOG: " . json_encode($receptionDetails);
-            
+
+            if ($receptionDetails['items'] === []) {
+                throw new \Exception('Aucune ligne livrée à réceptionner.');
+            }
+
+            $newComment = 'RECEPTION_LOG: '.json_encode($receptionDetails);
+
+            // Les quantités reçues sont déjà enregistrées : elles déduisent immédiatement
+            // « Ravitaillement en cours » (livré − reçu). Le statut receptionnee masque aussi le formulaire.
+            $statutCible = $this->supportsReceptionneeStatut() ? 'receptionnee' : $demandeRavitaillement->statut;
+
             $demandeRavitaillement->update([
-                'commentaires' => $demandeRavitaillement->commentaires . "\n" . $newComment
+                'statut' => $statutCible,
+                'commentaires' => trim(($demandeRavitaillement->commentaires ? $demandeRavitaillement->commentaires."\n" : '').$newComment),
             ]);
 
             DB::commit();
 
-            return back()->with('success', 'Réception enregistrée.' . ($retourNecessaire ? ' Des articles ont été refusés et doivent être retournés au stock.' : ''));
-
+            return redirect()
+                ->route('demandes-ravitaillement.show', $demandeRavitaillement)
+                ->with(
+                    'success',
+                    'Réception confirmée. La quantité a été déduite du « Ravitaillement en cours ».'
+                    .($retourNecessaire ? ' Des articles refusés doivent être réintégrés au stock par le gestionnaire.' : '')
+                );
         } catch (\Exception $e) {
-            DB::rollback();
-            return back()->with('error', 'Erreur lors de la réception: ' . $e->getMessage());
+            DB::rollBack();
+
+            return back()->withInput()->with('error', 'Erreur lors de la réception: '.$e->getMessage());
         }
     }
 
@@ -472,6 +643,11 @@ class DemandeRavitaillementController extends Controller
                             'commentaires' => 'Retour suite à refus sur demande ' . $demandeRavitaillement->reference
                         ]);
                     }
+
+                    LigneDemandeRavitaillement::where('demande_ravitaillement_id', $demandeRavitaillement->id)
+                        ->where('article_id', $data['article_id'])
+                        ->where('retour_valide', false)
+                        ->update(['retour_valide' => true]);
                 }
             }
 
@@ -530,5 +706,20 @@ class DemandeRavitaillementController extends Controller
         ]);
         
         return back()->with('success', 'Demande marquée comme livrée avec succès.');
+    }
+
+    /**
+     * True si l'ENUM statut accepte « receptionnee » (évite un rollback si la migration n'est pas passée).
+     */
+    private function supportsReceptionneeStatut(): bool
+    {
+        try {
+            $column = DB::select("SHOW COLUMNS FROM demandes_ravitaillement LIKE 'statut'");
+            $type = strtolower((string) ($column[0]->Type ?? ''));
+
+            return str_contains($type, 'receptionnee');
+        } catch (\Throwable $e) {
+            return false;
+        }
     }
 }

@@ -10,6 +10,7 @@
     </div>
     
     <div class="dashboard-grid">
+        @if(auth()->user()->hasPermission('clients.index') || auth()->user()->hasPermission('fournisseurs.index'))
         <a href="{{ route('client-fournisseurs.index') }}" class="dashboard-card primary">
             <div class="card-icon">
                 <i class="fas fa-list"></i>
@@ -19,7 +20,9 @@
                 <p>Consulter tous les partenaires</p>
             </div>
         </a>
-        
+        @endif
+
+        @if(auth()->user()->hasPermission('clients.create') || auth()->user()->hasPermission('fournisseurs.create'))
         <a href="{{ route('client-fournisseurs.create') }}" class="dashboard-card success">
             <div class="card-icon">
                 <i class="fas fa-user-plus"></i>
@@ -29,6 +32,7 @@
                 <p>Ajouter un client ou fournisseur</p>
             </div>
         </a>
+        @endif
     </div>
 </div>
 

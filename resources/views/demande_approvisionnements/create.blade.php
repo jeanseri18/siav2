@@ -96,22 +96,46 @@
                                 </div>
                             </div>
                         </div>
-                        
 
+                        <div class="app-form-row">
+                            <div class="app-form-col">
+                                <div class="app-form-group">
+                                    <label for="objet_demande" class="app-form-label">
+                                        <i class="fas fa-align-left me-2"></i>Objet de la demande <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="text" class="app-form-control @error('objet_demande') is-invalid @enderror"
+                                        id="objet_demande" name="objet_demande" maxlength="500"
+                                        value="{{ old('objet_demande') }}" required
+                                        placeholder="Ex. : Achat matériels électriques sur SIA SIEGE">
+                                    @error('objet_demande')
+                                        <span class="invalid-feedback" role="alert">
+                                            <strong>{{ $message }}</strong>
+                                        </span>
+                                    @enderror
+                                </div>
+                            </div>
+                        </div>
                         
                         <div class="app-card app-mt-4">
                             <div class="app-card-header">
                                 <h3 class="app-card-title">
-                                    <i class="fas fa-box me-2"></i>Articles
+                                    <i class="fas fa-box me-2"></i>Articles &amp; prestations
                                 </h3>
+                            </div>
+                            <div class="app-alert app-alert-info mx-3 mt-3 mb-0">
+                                <div class="app-alert-content"><div class="app-alert-text small">
+                                    Une demande peut être <strong>mixte</strong> : articles stock + prestations hors stock (ex. transport).
+                                    Pour une prestation, choisissez « Prestation / hors stock » et saisissez la désignation.
+                                    Ensuite : DA mixte, puis <strong>une DC/BC par fournisseur</strong>.
+                                </div></div>
                             </div>
                             
                             <div class="app-card-body app-table-responsive">
                                 <table class="app-table" id="articles_table">
                                     <thead>
                                         <tr>
-                                            <th style="width: 25%;">Réf Article <span class="text-danger">*</span></th>
-                                            <th>Désignation</th>
+                                            <th style="width: 25%;">Article (stock) — optionnel</th>
+                                            <th>Désignation <span class="text-danger">*</span></th>
                                             <th style="width: 10%;">Unité</th>
                                             <th style="width: 12%;">Quantité <span class="text-danger">*</span></th>
                                             <th>Commentaire</th>
@@ -121,8 +145,8 @@
                                     <tbody>
                                         <tr>
                                             <td>
-                                                <select class="app-form-select article-select" name="article_id[]" required>
-                                                    <option value="">Sélectionner un article</option>
+                                                <select class="app-form-select article-select" name="article_id[]">
+                                                    <option value="">— Prestation / hors stock —</option>
                                                     @foreach($articles as $article)
                                                         <option value="{{ $article->id }}" 
                                                             data-unite="{{ $article->uniteMesure->ref ?? '' }}"
@@ -135,14 +159,14 @@
                                                 </select>
                                             </td>
                                             <td>
-                                                <input type="text" class="app-form-control designation-field" name="designation[]" readonly>
+                                                <input type="text" class="app-form-control designation-field" name="designation[]" required placeholder="Ex. Transport voyages de gravier">
                                             </td>
                                             <td>
                                                 <input type="text" class="app-form-control unite-field" name="unite[]" readonly>
                                             </td>
                                             <td>
-                                                <input type="number" class="app-form-control" name="quantite_demandee[]" 
-                                                    min="1" value="1" required>
+                                                <input type="number" class="app-form-control" name="quantite_demandee[]"
+                                                    lang="en" inputmode="decimal" min="0.001" step="0.001" value="1" required>
                                             </td>
                                             <td>
                                                 <input type="text" class="app-form-control" name="commentaire[]">
@@ -180,8 +204,8 @@
 <template id="article-row-template">
     <tr>
         <td>
-            <select class="app-form-select article-select" name="article_id[]" required>
-                <option value="">Sélectionner un article</option>
+            <select class="app-form-select article-select" name="article_id[]">
+                <option value="">— Prestation / hors stock —</option>
                 @foreach($articles as $article)
                     <option value="{{ $article->id }}" 
                         data-unite="{{ $article->uniteMesure->ref ?? '' }}"
@@ -194,13 +218,13 @@
             </select>
         </td>
         <td>
-            <input type="text" class="app-form-control designation-field" name="designation[]" readonly>
+            <input type="text" class="app-form-control designation-field" name="designation[]" required placeholder="Ex. Transport voyages de gravier">
         </td>
         <td>
             <input type="text" class="app-form-control unite-field" name="unite[]" readonly>
         </td>
         <td>
-            <input type="number" class="app-form-control" name="quantite_demandee[]" min="1" value="1" required>
+            <input type="number" class="app-form-control" name="quantite_demandee[]" lang="en" inputmode="decimal" min="0.001" step="0.001" value="1" required>
         </td>
         <td>
             <input type="text" class="app-form-control" name="commentaire[]">
@@ -249,21 +273,17 @@ function handleArticleChange(event) {
     const selectedOption = select.options[select.selectedIndex];
     const row = select.closest('tr');
     
+    const designationField = row.querySelector('.designation-field');
+    const uniteField = row.querySelector('.unite-field');
     if (selectedOption.value) {
-        // Récupérer les données depuis les attributs data de l'option
-        const designation = selectedOption.getAttribute('data-designation') || '';
-        const unite = selectedOption.getAttribute('data-unite') || '';
-        
-        // Remplir automatiquement les champs
-        const designationField = row.querySelector('.designation-field');
-        designationField.value = designation;
-        
-        const uniteField = row.querySelector('.unite-field');
-        uniteField.value = unite;
+        designationField.value = selectedOption.getAttribute('data-designation') || '';
+        designationField.readOnly = true;
+        uniteField.value = selectedOption.getAttribute('data-unite') || '';
     } else {
-        // Vider les champs si aucun article sélectionné
-        row.querySelector('.designation-field').value = '';
-        row.querySelector('.unite-field').value = '';
+        designationField.value = '';
+        designationField.readOnly = false;
+        designationField.placeholder = 'Ex. Transport voyages de gravier';
+        uniteField.value = 'Forfait';
     }
 }
 
@@ -292,17 +312,11 @@ $(document).ready(function() {
         const row = $(this).closest('tr');
         
         if (selectedOption.val()) {
-            // Récupérer les données depuis les attributs data de l'option
-            const designation = selectedOption.attr('data-designation') || '';
-            const unite = selectedOption.attr('data-unite') || '';
-            
-            // Remplir automatiquement les champs
-            row.find('.designation-field').val(designation);
-            row.find('.unite-field').val(unite);
+            row.find('.designation-field').val(selectedOption.attr('data-designation') || '').prop('readonly', true);
+            row.find('.unite-field').val(selectedOption.attr('data-unite') || '');
         } else {
-            // Vider les champs si aucun article sélectionné
-            row.find('.designation-field').val('');
-            row.find('.unite-field').val('');
+            row.find('.designation-field').val('').prop('readonly', false).attr('placeholder', 'Ex. Transport voyages de gravier');
+            row.find('.unite-field').val('Forfait');
         }
     });
 });

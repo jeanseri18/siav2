@@ -19,7 +19,7 @@
             <div class="app-card text-center">
                 <div class="app-card-body">
                     <i class="fas fa-file-invoice fa-2x text-primary mb-3"></i>
-                    <h3 class="app-card-title">{{ $demandes->count() }}</h3>
+                    <h3 class="app-card-title">{{ ($all ?? $demandes)->count() }}</h3>
                     <p class="text-muted mb-0">Total des demandes</p>
                 </div>
             </div>
@@ -28,7 +28,7 @@
             <div class="app-card text-center">
                 <div class="app-card-body">
                     <i class="fas fa-spinner fa-2x text-warning mb-3"></i>
-                    <h3 class="app-card-title">{{ $demandes->where('statut', 'en cours')->count() }}</h3>
+                    <h3 class="app-card-title">{{ ($all ?? $demandes)->filter(fn ($d) => $d->estOuverteAuTraitement())->count() }}</h3>
                     <p class="text-muted mb-0">En cours</p>
                 </div>
             </div>
@@ -37,7 +37,7 @@
             <div class="app-card text-center">
                 <div class="app-card-body">
                     <i class="fas fa-check-circle fa-2x text-success mb-3"></i>
-                    <h3 class="app-card-title">{{ $demandes->where('statut', 'terminée')->count() }}</h3>
+                    <h3 class="app-card-title">{{ ($all ?? $demandes)->where('statut', 'terminée')->count() }}</h3>
                     <p class="text-muted mb-0">Terminées</p>
                 </div>
             </div>
@@ -46,7 +46,7 @@
             <div class="app-card text-center">
                 <div class="app-card-body">
                     <i class="fas fa-calendar-times fa-2x text-danger mb-3"></i>
-                    <h3 class="app-card-title">{{ $demandes->filter(function($d) { return $d->date_expiration->isPast(); })->count() }}</h3>
+                    <h3 class="app-card-title">{{ ($all ?? $demandes)->filter(fn ($d) => $d->estExpiree())->count() }}</h3>
                     <p class="text-muted mb-0">Expirées</p>
                 </div>
             </div>
@@ -62,7 +62,7 @@
                 <a href="{{ route('bon-commandes.index') }}" class="app-btn app-btn-outline-primary app-btn-icon">
                     <i class="fas fa-file-invoice"></i> Bons de commande
                 </a>
-                @if(auth()->user()->hasPermission('demande-cotasion.create'))
+                @if(auth()->user()->hasPermission('demande-cotations.create') || auth()->user()->hasPermission('demande-cotasion.create'))
                 <a href="{{ route('demande-cotations.create') }}" class="app-btn app-btn-primary app-btn-icon">
                     <i class="fas fa-plus"></i> Nouvelle Demande
                 </a>
@@ -85,6 +85,11 @@
         @endif
 
         <div class="app-card-body app-table-responsive">
+            @include('partials.stock-statut-tabs', [
+                'ongletCourant' => $onglet ?? 'en_cours',
+                'routeName' => 'demande-cotations.index',
+                'counts' => $counts ?? [],
+            ])
             <table id="demandeTable" class="app-table display">
                 <thead>
                     <tr>
@@ -93,7 +98,11 @@
                         <th>Date expiration</th>
                         <th>Nb Fournisseurs</th>
                         <th>Demande achat liée</th>
+                        <th>Demande d'approvisionnement</th>
+                        <th>Objet de la demande</th>
                         <th>Statut</th>
+                        <th>Approuvé par</th>
+                        <th>Validé par</th>
                         <th style="width: 200px;">Actions</th>
                     </tr>
                 </thead>
@@ -106,13 +115,18 @@
                                     <i class="fas fa-file-invoice text-primary"></i>
                                 </div>
                                 <span class="app-fw-bold">{{ $demande->reference }}</span>
+                                @if($demande->lignes->contains(fn ($l) => $l->article_id === null))
+                                    <span class="app-badge app-badge-secondary app-badge-pill">Hors stock</span>
+                                @endif
                             </div>
                         </td>
                         <td>{{ $demande->date_demande->format('d/m/Y') }}</td>
                         <td>
                             @php
-                                $isExpired = $demande->date_expiration->isPast();
-                                $isNearExpiry = $demande->date_expiration->diffInDays(now()) <= 3;
+                                $isExpired = $demande->estExpiree();
+                                $isNearExpiry = ! $isExpired
+                                    && $demande->date_expiration
+                                    && $demande->date_expiration->copy()->startOfDay()->lte(now()->startOfDay()->addDays(3));
                             @endphp
                             <span class="app-badge app-badge-{{ $isExpired ? 'danger' : ($isNearExpiry ? 'warning' : 'light') }}">
                                 <i class="fas fa-calendar-alt me-1"></i>
@@ -135,23 +149,33 @@
                             @endif
                         </td>
                         <td>
+                            @if($demande->demandeAchat?->demandeApprovisionnement)
+                                <a href="{{ route('demande-approvisionnements.show', $demande->demandeAchat->demandeApprovisionnement) }}">
+                                    {{ $demande->demandeAchat->demandeApprovisionnement->reference }}
+                                </a>
+                            @else
+                                —
+                            @endif
+                        </td>
+                        <td>{{ \App\Support\ObjetDemande::depuisDc($demande) ?: '—' }}</td>
+                        <td>
                             @php
                                 $statutClass = '';
                                 $statutIcon = '';
-                                switch($demande->statut) {
-                                    case 'en cours':
+                                switch(true) {
+                                    case $demande->estOuverteAuTraitement():
                                         $statutClass = 'warning';
                                         $statutIcon = 'spinner';
                                         break;
-                                    case 'validée':
+                                    case $demande->estApprouvee():
                                         $statutClass = 'info';
                                         $statutIcon = 'check-double';
                                         break;
-                                    case 'terminée':
+                                    case $demande->statut === 'terminée':
                                         $statutClass = 'success';
                                         $statutIcon = 'check-circle';
                                         break;
-                                    case 'annulée':
+                                    case in_array($demande->statut, ['annulée', 'rejetée'], true):
                                         $statutClass = 'danger';
                                         $statutIcon = 'ban';
                                         break;
@@ -162,8 +186,28 @@
                             @endphp
                             <span class="app-badge app-badge-{{ $statutClass }} app-badge-pill">
                                 <i class="fas fa-{{ $statutIcon }} me-1"></i> 
-                                {{ ucfirst($demande->statut) }}
+                                {{ $demande->libelleStatut() }}
                             </span>
+                        </td>
+                        <td>
+                            @if($demande->approuvePar)
+                                <div>{{ $demande->approuvePar->nom_complet }}</div>
+                                @if($demande->approuve_le)
+                                    <small class="text-muted">{{ $demande->approuve_le->format('d/m/Y H:i') }}</small>
+                                @endif
+                            @else
+                                —
+                            @endif
+                        </td>
+                        <td>
+                            @if($demande->validePar)
+                                <div>{{ $demande->validePar->nom_complet }}</div>
+                                @if($demande->valide_le)
+                                    <small class="text-muted">{{ $demande->valide_le->format('d/m/Y H:i') }}</small>
+                                @endif
+                            @else
+                                —
+                            @endif
                         </td>
                         <td>
                             <div class="dropdown">
@@ -174,8 +218,8 @@
                                             <i class="fas fa-eye me-2"></i>Voir les détails
                                         </a>
                                     </li>
-                                    @if($demande->statut == 'en cours')
-                                     @if(auth()->user()->hasPermission('demande-cotasion.edit'))
+                                    @if($demande->estOuverteAuTraitement())
+                                     @if(auth()->user()->hasPermission('demande-cotations.edit') || auth()->user()->hasPermission('demande-cotasion.edit'))
                                     <li>
                                         <a class="dropdown-item" href="{{ route('demande-cotations.edit', $demande) }}">
                                             <i class="fas fa-edit me-2"></i>Modifier
@@ -183,19 +227,37 @@
                                     </li>
                                     @endif
                                     @endif
-                                    @if(in_array($demande->statut, ['en cours', 'validée'], true))
-                                    @if(auth()->user()->hasPermission('demande-cotasion.terminate'))
+                                    @if($demande->estOuverteAuTraitement() && auth()->user()->peutApprouverDemandeCotation())
                                     <li>
-                                        <form action="{{ route('demande-cotations.terminate', $demande) }}" method="POST">
+                                        <form action="{{ route('demande-cotations.valider', $demande) }}" method="POST">
                                             @csrf
                                             <button type="submit" class="dropdown-item text-success" style="border: none; background: none; width: 100%; text-align: left;">
-                                                <i class="fas fa-check me-2"></i>Terminer
+                                                <i class="fas fa-check me-2"></i>Approuver
                                             </button>
                                         </form>
                                     </li>
                                     @endif
+                                    @if($demande->estApprouvee() && auth()->user()->peutValiderDemandeCotationDg())
+                                    <li>
+                                        <form action="{{ route('demande-cotations.terminate', $demande) }}" method="POST">
+                                            @csrf
+                                            <button type="submit" class="dropdown-item text-primary" style="border: none; background: none; width: 100%; text-align: left;" onclick="return confirm('Valider cette demande et la passer à Terminé ?')">
+                                                <i class="fas fa-stamp me-2"></i>Valider (DG)
+                                            </button>
+                                        </form>
+                                    </li>
                                     @endif
-                                    @if($demande->statut == 'en cours')
+                                    @if(in_array($demande->statut, ['en cours', 'validée'], true) && auth()->user()->peutApprouverDemandeCotation())
+                                    <li>
+                                        <form action="{{ route('demande-cotations.cancel', $demande) }}" method="POST">
+                                            @csrf
+                                            <button type="submit" class="dropdown-item text-danger" style="border: none; background: none; width: 100%; text-align: left;" onclick="return confirm('Refuser cette demande de cotation ?')">
+                                                <i class="fas fa-times me-2"></i>Refuser
+                                            </button>
+                                        </form>
+                                    </li>
+                                    @endif
+                                    @if($demande->estOuverteAuTraitement())
                                     @if(auth()->user()->hasPermission('demande-cotasion.destroy'))
                                     <li><hr class="dropdown-divider"></li>
                                     <li>
@@ -209,20 +271,33 @@
                                     </li>
                                     @endif
                                     @endif
-                                    @if($demande->estEligiblePourBonCommande())
                                     @php
-                                        $fournisseurRetenu = $demande->fournisseurs->where('retenu', true)->first();
+                                        $peutCreerBc = auth()->user()->hasPermission('commande-bon.create') || auth()->user()->hasPermission('bon-commandes.create');
+                                        $peutVoirBc = $peutCreerBc || auth()->user()->hasPermission('bon-commandes.show') || auth()->user()->hasPermission('bon-commandes.index');
                                     @endphp
-                                    @if($fournisseurRetenu && $demande->bon_commandes_count === 0)
-                                    @if(auth()->user()->hasPermission('commande-bon.create'))
+                                    @foreach($demande->actionsBonCommande() as $actionBc)
+                                    @if($actionBc['existant'] && $peutVoirBc)
                                     <li>
-                                        <a class="dropdown-item" href="{{ route('bon-commandes.create', ['fournisseur_id' => $fournisseurRetenu->fournisseur_id, 'demande_cotation_id' => $demande->id]) }}">
-                                            <i class="fas fa-shopping-cart me-2"></i>Créer bon de commande
+                                        <a class="dropdown-item" href="{{ $actionBc['url'] }}">
+                                            <i class="fas fa-shopping-cart me-2"></i>{{ $actionBc['label'] }}
                                         </a>
                                     </li>
+                                    @elseif(! $actionBc['existant'] && $peutCreerBc)
+                                    <li>
+                                        @if(! empty($actionBc['actif']) && ! empty($actionBc['url']))
+                                        <a class="dropdown-item" href="{{ $actionBc['url'] }}">
+                                            <i class="fas fa-shopping-cart me-2"></i>{{ $actionBc['label'] }}
+                                        </a>
+                                        @else
+                                        <span class="dropdown-item text-muted"
+                                              style="opacity: 0.55; cursor: not-allowed;"
+                                              title="{{ $actionBc['raison'] ?? 'Conditions non remplies pour créer le bon de commande.' }}">
+                                            <i class="fas fa-shopping-cart me-2"></i>{{ $actionBc['label'] }}
+                                        </span>
+                                        @endif
+                                    </li>
                                     @endif
-                                    @endif
-                                    @endif
+                                    @endforeach
                                 </ul>
                             </div>
                         </td>

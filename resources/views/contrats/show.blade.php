@@ -813,6 +813,19 @@
 
                             <div class="form-group">
                                 <label class="form-label">
+                                    <i class="fas fa-map-marker-alt"></i>Coefficient d'éloignement (%)
+                                </label>
+                                <div>
+                                    @if($contrat->coef_eloignement !== null && $contrat->coef_eloignement !== '')
+                                        {{ rtrim(rtrim(number_format((float) $contrat->coef_eloignement, 2, ',', ' '), '0'), ',') }} %
+                                    @else
+                                        Non défini — à saisir sur le DQE
+                                    @endif
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">
                                     <i class="fas fa-shield-alt"></i>Retenue décennale (%)
                                 </label>
                                 <div>{{ $contrat->retenue_decennale ?? 0 }}</div>

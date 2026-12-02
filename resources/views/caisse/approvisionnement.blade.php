@@ -6,7 +6,8 @@
 
 @section('breadcrumb')
 <li class="breadcrumb-item"><a href="{{ route('caisse.brouillard') }}">Caisse</a></li>
-<li class="breadcrumb-item active">Approvisionnement</li>
+<li class="breadcrumb-item"><a href="{{ route('caisse.approvisionnement') }}">Approvisionnements caisse</a></li>
+<li class="breadcrumb-item active">Nouvel approvisionnement</li>
 @endsection
 
 @section('content')
@@ -16,7 +17,7 @@
             <div class="app-card">
                 <div class="app-card-header">
                     <h2 class="app-card-title">
-                        <i class="fas fa-money-bill-wave me-2"></i>Approvisionnement de Compte
+                        <i class="fas fa-money-bill-wave me-2"></i>Nouvel approvisionnement caisse
                     </h2>
                 </div>
                 <div class="app-card-body">
@@ -61,7 +62,7 @@
                             <div class="mb-3">
                                 <label for="banque_id" class="form-label">Banque</label>
                                 <select class="form-select" id="banque_id" name="banque_id">
-                                    @foreach(\App\Models\Banque::where('bu_id', session('selected_bu'))->get() as $banque)
+                                    @foreach(($banques ?? collect()) as $banque)
                                         <option value="{{ $banque->id }}">{{ $banque->nom }}</option>
                                     @endforeach
                                 </select>
@@ -81,8 +82,8 @@
                         </div>
                         
                         <div class="d-flex justify-content-between">
-                            <a href="{{ route('caisse.brouillard') }}" class="app-btn app-btn-secondary">
-                                <i class="fas fa-arrow-left me-2"></i>Retour
+                            <a href="{{ route('caisse.approvisionnement') }}" class="app-btn app-btn-secondary">
+                                <i class="fas fa-arrow-left me-2"></i>Retour à la liste
                             </a>
                             <button type="submit" class="app-btn app-btn-primary">
                                 <i class="fas fa-save me-2"></i>Enregistrer

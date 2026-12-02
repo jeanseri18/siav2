@@ -51,6 +51,12 @@
         @endif
 
         <div class="app-card-body app-table-responsive">
+            @include('partials.stock-statut-tabs', [
+                'ongletCourant' => $onglet ?? 'en_cours',
+                'routeName' => 'ventes.index',
+                'counts' => $counts ?? [],
+                'showFactures' => true,
+            ])
             <table id="ventesTable" class="app-table display">
                 <thead>
                     <tr>
@@ -59,19 +65,23 @@
                         <th>Nom Client</th>
                         <th>Date</th>
                         <th>Articles</th>
-                        <th>Total HT</th>
-                        <th>TVA (18%)</th>
-                        <th>Total TTC</th>
+                        <th class="col-montant">Total HT</th>
+                        <th class="col-montant">TVA (18%)</th>
+                        <th class="col-montant">Total TTC</th>
                         <th>Statut</th>
-                        <th style="width: 200px;">Actions</th>
+                        <th class="col-actions">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach ($ventes as $vente)
                     <tr>
-                        <td>
+                        <td class="text-nowrap">
                             <a href="{{ route('ventes.show', $vente) }}" class="app-badge app-badge-light text-decoration-none">
-                                #{{ str_pad($vente->id, 4, '0', STR_PAD_LEFT) }}
+                                @if(($onglet ?? '') === 'factures' && $vente->facture_numero)
+                                    {{ $vente->facture_numero }}
+                                @else
+                                    VTE-{{ str_pad($vente->id, 5, '0', STR_PAD_LEFT) }}
+                                @endif
                             </a>
                         </td>
                         <td>{{ $vente->numero_client ?? 'N/A' }}</td>
@@ -86,11 +96,11 @@
                                 @endforeach
                             </div>
                         </td>
-                        <td>{{ number_format($vente->total_ht ?? 0, 0, ',', ' ') }} FCFA</td>
-                        <td>{{ number_format($vente->tva ?? 0, 0, ',', ' ') }} FCFA</td>
-                        <td class="app-fw-bold text-success">
+                        <td class="col-montant">{{ number_format($vente->total_ht ?? 0, 0, ',', ' ') }}&nbsp;FCFA</td>
+                        <td class="col-montant">{{ number_format($vente->tva ?? 0, 0, ',', ' ') }}&nbsp;FCFA</td>
+                        <td class="col-montant app-fw-bold text-success">
                             <i class="fas fa-coins me-1"></i>
-                            {{ number_format($vente->total_ttc ?? $vente->total ?? 0, 0, ',', ' ') }} FCFA
+                            {{ number_format($vente->total_ttc ?? $vente->total ?? 0, 0, ',', ' ') }}&nbsp;FCFA
                         </td>
                         <td>
                             @php
@@ -106,6 +116,7 @@
                                         $statutIcon = 'clock';
                                         break;
                                     case 'Annulée':
+                                    case 'Refusée':
                                         $statutClass = 'danger';
                                         $statutIcon = 'times-circle';
                                         break;
@@ -114,12 +125,20 @@
                                         $statutIcon = 'question-circle';
                                 }
                             @endphp
+                            @php
+                                $libelleStatut = match ($vente->statut) {
+                                    'En attente' => 'En cours',
+                                    'Payée' => 'Terminé',
+                                    'Refusée' => 'Refusé',
+                                    default => $vente->statut,
+                                };
+                            @endphp
                             <span class="app-badge app-badge-{{ $statutClass }} app-badge-pill">
-                                <i class="fas fa-{{ $statutIcon }} me-1"></i> {{ $vente->statut }}
+                                <i class="fas fa-{{ $statutIcon }} me-1"></i> {{ $libelleStatut }}
                             </span>
                         </td>
-                        <td>
-                            <div class="dropdown">
+                        <td class="col-actions text-end text-nowrap">
+                            <div class="dropdown d-inline-block">
                                 <button class="app-btn app-btn-outline-primary app-btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                                     Actions
                                 </button>
@@ -129,6 +148,13 @@
                                             <i class="fas fa-eye me-2"></i>Détails
                                         </a>
                                     </li>
+                                    @if($vente->statut === 'En attente' && (auth()->user()->hasPermission('ventes.create') || auth()->user()->hasPermission('ventes.store')))
+                                    <li>
+                                        <a class="dropdown-item" href="{{ route('ventes.edit', $vente) }}">
+                                            <i class="fas fa-edit me-2"></i>Modifier
+                                        </a>
+                                    </li>
+                                    @endif
                                     <li>
                                         <a class="dropdown-item" href="{{ route('ventes.facture', $vente) }}" target="_blank">
                                             <i class="fas fa-file-pdf me-2"></i>Facture proforma (PDF)
@@ -139,7 +165,14 @@
                                             <i class="fas fa-truck me-2"></i>Bon de livraison client (PDF)
                                         </a>
                                     </li>
-                                    @if($vente->statut !== 'Payée')
+                                    @if($vente->statut === 'Payée')
+                                    <li>
+                                        <a class="dropdown-item" href="{{ route('ventes.facture-vente', $vente) }}" target="_blank">
+                                            <i class="fas fa-file-invoice-dollar me-2"></i>{{ $vente->facture_numero ? 'Facture de vente '.$vente->facture_numero : 'Générer la facture de vente' }}
+                                        </a>
+                                    </li>
+                                    @endif
+                                    @if($vente->statut === 'En attente')
                                         @if(auth()->user()->hasPermission('ventes.valider'))
                                         <li>
                                             <form action="{{ route('ventes.updateStatus', $vente->id) }}" method="POST">
@@ -147,6 +180,15 @@
                                                 @method('PATCH')
                                                 <button type="submit" class="dropdown-item text-success" style="border: none; background: none;">
                                                     <i class="fas fa-check me-2"></i>Valider
+                                                </button>
+                                            </form>
+                                        </li>
+                                        <li>
+                                            <form action="{{ route('ventes.refuser', $vente->id) }}" method="POST">
+                                                @csrf
+                                                @method('PATCH')
+                                                <button type="submit" class="dropdown-item text-danger" style="border: none; background: none;">
+                                                    <i class="fas fa-times me-2"></i>Refuser
                                                 </button>
                                             </form>
                                         </li>
@@ -176,6 +218,19 @@
 
 @push('styles')
 <link href="https://cdn.datatables.net/v/bs5/jq-3.7.0/jszip-3.10.1/dt-2.1.8/b-3.2.0/b-colvis-3.2.0/b-html5-3.2.0/b-print-3.2.0/r-3.0.3/datatables.min.css" rel="stylesheet">
+<style>
+    #ventesTable th.col-montant,
+    #ventesTable td.col-montant,
+    #ventesTable th.col-actions,
+    #ventesTable td.col-actions {
+        white-space: nowrap;
+        width: 1%;
+    }
+    #ventesTable th.col-actions,
+    #ventesTable td.col-actions {
+        text-align: right;
+    }
+</style>
 @endpush
 
 @push('scripts')
@@ -202,7 +257,11 @@
             language: {
                 url: "https://cdn.datatables.net/plug-ins/1.13.6/i18n/fr-FR.json"
             },
-            order: [[0, 'desc']] // Trier par ID décroissant
+            order: [[0, 'desc']],
+            columnDefs: [
+                { targets: [5, 6, 7], className: 'col-montant text-nowrap' },
+                { targets: -1, className: 'all col-actions text-end text-nowrap', responsivePriority: 1, orderable: false }
+            ]
         });
         
         // Amélioration visuelle des boutons DataTables

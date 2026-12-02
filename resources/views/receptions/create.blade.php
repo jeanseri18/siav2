@@ -56,6 +56,11 @@
                                         <span class="text-muted small">({{ $bonCommande->projet->ref_projet }})</span>
                                     @endif
                                 </p>
+                            @elseif($bonCommande->projet_autre)
+                                <p class="mb-2"><span class="rf-label">Imputation</span><br>
+                                    <strong>Hors projet</strong>
+                                    <span class="text-muted small">({{ $bonCommande->projet_autre }})</span>
+                                </p>
                             @endif
                             <p class="mb-0"><span class="rf-label">Date de commande</span><br>
                                 {{ \Carbon\Carbon::parse($bonCommande->date_commande)->format('d/m/Y') }}</p>
@@ -100,8 +105,14 @@
                 <form action="{{ $isNonConformite ? route('receptions.non-conformite.store', $bonCommande) : route('receptions.store', ['bonCommande' => $bonCommande]) }}" method="POST" id="receptionForm">
                     @csrf
 
+                    @php
+                        $projetStockId = $projetStockId ?? null;
+                        $projets = $projets ?? collect();
+                        $hasStockLines = $lignesEnAttente->contains(fn ($l) => $l->article_id !== null);
+                        $needStockProjetChoice = $hasStockLines && ! $projetStockId;
+                    @endphp
                     <div class="row g-3 mb-4">
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <label for="date_reception" class="form-label fw-semibold">Date de réception <span class="text-danger">*</span></label>
                             <input type="date"
                                    class="form-control @error('date_reception') is-invalid @enderror"
@@ -113,12 +124,47 @@
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
                         </div>
-                        <div class="col-md-4">
+                        @if($hasStockLines)
+                        <div class="col-md-3">
+                            <label for="stock_projet_id" class="form-label fw-semibold">
+                                Projet de stock
+                                @if($needStockProjetChoice)<span class="text-danger">*</span>@endif
+                            </label>
+                            @if($needStockProjetChoice)
+                                <select class="form-select @error('stock_projet_id') is-invalid @enderror"
+                                        id="stock_projet_id"
+                                        name="stock_projet_id"
+                                        required>
+                                    <option value="">— Choisir le projet où déverser —</option>
+                                    @foreach($projets as $projet)
+                                        <option value="{{ $projet->id }}" @selected((string) old('stock_projet_id') === (string) $projet->id)>
+                                            {{ $projet->nom_projet }}{{ $projet->ref_projet ? ' ('.$projet->ref_projet.')' : '' }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                <div class="form-text">Le BC n’a pas de projet : obligatoire pour alimenter le stock.</div>
+                            @else
+                                <input type="hidden" name="stock_projet_id" value="{{ old('stock_projet_id', $projetStockId) }}">
+                                <input type="text" class="form-control" readonly
+                                       value="{{ optional($projets->firstWhere('id', (int) old('stock_projet_id', $projetStockId)))->nom_projet ?? ('Projet #'.$projetStockId) }}">
+                            @endif
+                            @error('stock_projet_id')
+                                <div class="invalid-feedback d-block">{{ $message }}</div>
+                            @enderror
+                        </div>
+                        @else
+                        <div class="col-md-3">
+                            <label class="form-label fw-semibold">Projet de stock</label>
+                            <input type="text" class="form-control" readonly value="Non applicable (prestations hors stock)">
+                            <div class="form-text">Réception administrative : aucun déversement stock.</div>
+                        </div>
+                        @endif
+                        <div class="col-md-3">
                             <label for="numero_bon_livraison" class="form-label fw-semibold">N° bon de livraison fournisseur</label>
                             <input type="text" class="form-control" id="numero_bon_livraison" name="numero_bon_livraison"
                                    value="{{ old('numero_bon_livraison') }}" placeholder="Optionnel">
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <label for="transporteur" class="form-label fw-semibold">Transporteur</label>
                             <input type="text" class="form-control" id="transporteur" name="transporteur"
                                    value="{{ old('transporteur') }}" placeholder="Optionnel">
@@ -167,18 +213,24 @@
                                                 <input type="checkbox"
                                                        class="form-check-input ligne-inclure"
                                                        data-ligne-id="{{ $ligne->id }}"
-                                                       aria-label="Inclure {{ $ligne->article->nom }}">
+                                                       aria-label="Inclure {{ $ligne->libelle_ligne }}">
                                             </td>
                                             <td>
-                                                <strong class="reception-article-name">{{ $ligne->article->nom }}</strong>
-                                                <br><small class="text-muted">{{ $ligne->article->reference }}</small>
+                                                <strong class="reception-article-name">{{ $ligne->libelle_ligne }}</strong>
+                                                @if($ligne->isPrestation())
+                                                    <br><span class="badge bg-secondary">Hors stock</span>
+                                                @else
+                                                    <br><small class="text-muted">{{ $ligne->article?->reference ?? '' }}</small>
+                                                @endif
                                             </td>
                                             <td class="align-middle">
                                                 @php
-                                                    $um = $ligne->article->uniteMesure ?? null;
+                                                    $um = $ligne->article?->uniteMesure ?? null;
                                                 @endphp
                                                 @if($um && ($um->ref || $um->nom))
                                                     <span class="text-nowrap small fw-semibold text-primary">{{ $um->ref ?? $um->nom }}</span>
+                                                @elseif($ligne->isPrestation())
+                                                    <span class="text-nowrap small fw-semibold text-secondary">Forfait</span>
                                                 @else
                                                     <span class="text-muted small">—</span>
                                                 @endif

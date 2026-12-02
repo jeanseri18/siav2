@@ -1895,18 +1895,23 @@ button.dashboard-card:hover * {
             <div class="collapse navbar-collapse" id="navbarNav">
                 <!-- Main navigation -->
                 <ul class="navbar-nav me-auto">
+                    @if(auth()->user()->peutVoirUi('menu.dashboard'))
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('dashboard', 'statistiques.*') ? 'active' : '' }}" href="{{ route('statistiques.index') }}">
                             <i class="fas fa-tachometer-alt"></i>
                             <span>Dashboard</span>
                         </a>
                     </li>
+                    @endif
+                    @if(auth()->user()->peutVoirUi('menu.bu'))
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('sublayouts_bu', 'bu.*') ? 'active' : '' }}" href="{{ route('sublayouts_bu') }}">
                             <i class="fas fa-building"></i>
                             <span>Business Units</span>
                         </a>
                     </li>
+                    @endif
+                    @if(auth()->user()->peutVoirUi('menu.projets'))
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('sublayouts_projet', 'sublayouts_projetdetail', 'sublayouts_contrat', 'projets.*', 'contrats.*') ? 'active' : '' }}" href="{{ route('sublayouts_projet') }}">
                             <i class="fas fa-project-diagram"></i>
@@ -1916,6 +1921,8 @@ button.dashboard-card:hover * {
                             @endif
                         </a>
                     </li>
+                    @endif
+                    @if(auth()->user()->peutVoirUi('menu.stock'))
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('sublayouts_article', 'articles.*', 'demande-approvisionnements.*', 'demande-achats.*', 'demande-cotations.*', 'bon-commandes.*', 'receptions.*', 'fournisseurs.*') ? 'active' : '' }}" href="{{ route('sublayouts_article') }}">
                             <i class="fas fa-boxes"></i>
@@ -1925,30 +1932,39 @@ button.dashboard-card:hover * {
                             @endif
                         </a>
                     </li>
+                    @endif
+                    @if(auth()->user()->peutVoirUi('menu.tresorerie'))
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('sublayouts_tresorerie', 'sublayouts_caisse', 'sublayouts_banque', 'banque.*', 'banques.*', 'caisse.*', 'bu-budget.*') ? 'active' : '' }}" href="{{ route('sublayouts_tresorerie') }}">
                             <i class="fas fa-money-bill-wave"></i>
                             <span>Comptabilité</span>
                         </a>
                     </li>
+                    @endif
+                    @if(auth()->user()->peutVoirUi('menu.ventes'))
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('sublayouts_vente', 'ventes.*', 'clients.*') ? 'active' : '' }}" href="{{ route('sublayouts_vente') }}">
                             <i class="fas fa-shopping-cart"></i>
                             <span>Vente</span>
                         </a>
                     </li>
+                    @endif
+                    @if(auth()->user()->peutVoirUi('menu.utilitaire'))
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('sublayouts_until', 'until', 'config-global.*') ? 'active' : '' }}" href="{{ route('sublayouts_until') }}">
                             <i class="fas fa-tools"></i>
                             <span>Utilitaire</span>
                         </a>
                     </li>
+                    @endif
+                    @if(auth()->user()->peutVoirUi('menu.acces'))
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('sublayouts_user', 'users.*') ? 'active' : '' }}" href="{{ route('sublayouts_user') }}">
                             <i class="fas fa-users-cog"></i>
                             <span>Accès</span>
                         </a>
                     </li>
+                    @endif
                 </ul>
 
                 <!-- User profile section -->

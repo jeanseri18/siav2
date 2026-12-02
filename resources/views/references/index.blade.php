@@ -17,10 +17,14 @@
                 <i class="fas fa-bookmark me-2"></i>Liste des Références
             </h2>
             <div class="app-card-actions">
+                @if(auth()->user()->hasPermission('references.export.pdf'))
                 <x-export-pdf-button :route="route('liste.export.pdf', 'references')" />
+                @endif
+                @if(auth()->user()->hasPermission('references.create'))
                 <a href="{{ route('references.create') }}" class="app-btn app-btn-primary app-btn-icon">
                     <i class="fas fa-plus"></i> Ajouter une référence
                 </a>
+                @endif
             </div>
         </div>
 
@@ -74,6 +78,7 @@
                                             <i class="fas fa-edit me-2"></i>Modifier
                                         </a>
                                     </li>
+                                    @if(auth()->user()->hasPermission('references.destroy'))
                                     <li>
                                         <form action="{{ route('references.destroy', $reference) }}" method="POST" class="delete-form">
                                             @csrf
@@ -83,6 +88,7 @@
                                             </button>
                                         </form>
                                     </li>
+                                    @endif
                                 </ul>
                             </div>
                         </td>

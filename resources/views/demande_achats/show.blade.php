@@ -61,8 +61,12 @@
                                     <td>{{ $demandeAchat->date_besoin ? $demandeAchat->date_besoin->format('d/m/Y') : 'Non spécifiée' }}</td>
                                 </tr>
                                 <tr>
+                                    <th>Objet de la demande</th>
+                                    <td>{{ \App\Support\ObjetDemande::depuisDa($demandeAchat) ?: '—' }}</td>
+                                </tr>
+                                <tr>
                                     <th>Projet</th>
-                                    <td>{{ $demandeAchat->projet ? $demandeAchat->projet->nom_projet : 'N/A' }}</td>
+                                    <td>{{ \App\Support\ImputationProjet::libelleAffiche($demandeAchat->projet_id, $demandeAchat->projet_autre, $demandeAchat->projet?->nom_projet) }}</td>
                                 </tr>
                                 <tr>
                                     <th>Priorité</th>
@@ -183,7 +187,13 @@
                         <tbody>
                             @foreach($demandeAchat->lignes as $ligne)
                                 <tr>
-                                    <td>{{ $ligne->article ? $ligne->article->reference : 'N/A' }}</td>
+                                    <td>
+                                        @if($ligne->article)
+                                            {{ $ligne->article->reference }}
+                                        @else
+                                            <span class="app-badge app-badge-secondary">Prestation</span>
+                                        @endif
+                                    </td>
                                     <td>{{ $ligne->designation }}</td>
                                     <td class="app-fw-bold">{{ $ligne->quantite }}</td>
                                     <td>{{ $ligne->unite_mesure }}</td>
@@ -211,7 +221,7 @@
                             @endif
                         </div>
                         <div>
-                            @if($demandeAchat->statut == 'en attente' && in_array(Auth::user()->role, ['chef_projet', 'conducteur_travaux', 'acheteur', 'admin', 'dg']))
+                            @if($demandeAchat->statut == 'en attente' && auth()->user()->peutApprouverDemandeAchat())
                                 <form action="{{ route('demande-achats.approve', $demandeAchat) }}" method="POST" style="display:inline;">
                                     @csrf
                                     <button type="submit" class="app-btn app-btn-success app-btn-icon" onclick="return confirm('Êtes-vous sûr de vouloir approuver cette demande?')">
@@ -219,16 +229,30 @@
                                     </button>
                                 </form>
                                 <button type="button" class="app-btn app-btn-danger app-btn-icon" data-bs-toggle="modal" data-bs-target="#rejectModal">
-                                    <i class="fas fa-times me-2"></i> Rejeter
+                                    <i class="fas fa-times me-2"></i> Refuser
                                 </button>
                             @endif
                             
-                            @if($demandeAchat->statut == 'approuvée' && $demandeAchat->demande_cotations_count === 0)
+                            @if($demandeAchat->statut === 'traitée')
                                 <a href="{{ route('demande-cotations.create', ['demande_achat_id' => $demandeAchat->id]) }}" class="app-btn app-btn-primary app-btn-icon">
-                                    <i class="fas fa-file-invoice me-2"></i> Créer demande de cotation
+                                    <i class="fas fa-file-invoice me-2"></i>
+                                    {{ ($demandeAchat->demande_cotations_count ?? 0) > 0 ? 'Nouvelle cotation (autre fournisseur)' : 'Créer demande de cotation' }}
                                 </a>
                             @endif
-                            @if($demandeAchat->statut == 'approuvée')
+                            @if($demandeAchat->statut == 'approuvée' && auth()->user()->peutValiderDemandeAchatDg())
+                                <form action="{{ route('demande-achats.valider-dg', $demandeAchat) }}" method="POST" style="display:inline;">
+                                    @csrf
+                                    <button type="submit" class="app-btn app-btn-primary app-btn-icon" onclick="return confirm('Valider cette approbation et passer la demande à Terminé ?')">
+                                        <i class="fas fa-stamp me-2"></i> Valider (DG)
+                                    </button>
+                                </form>
+                            @endif
+                            @if($demandeAchat->statut == 'approuvée' && auth()->user()->peutApprouverDemandeAchat())
+                                <button type="button" class="app-btn app-btn-danger app-btn-icon" data-bs-toggle="modal" data-bs-target="#rejectModal">
+                                    <i class="fas fa-times me-2"></i> Refuser
+                                </button>
+                            @endif
+                            @if(in_array($demandeAchat->statut, ['approuvée', 'traitée'], true))
                                 @if($demandeAchat->peutAssocierNouveauBonCommande())
                                     <a href="{{ route('bon-commandes.create', ['demande_achat_id' => $demandeAchat->id]) }}" class="app-btn app-btn-info app-btn-icon">
                                         <i class="fas fa-shopping-cart me-2"></i> Créer bon de commande
@@ -285,7 +309,7 @@
         <div class="app-modal">
             <div class="app-modal-header">
                 <h3 class="app-modal-title" id="rejectModalLabel">
-                    <i class="fas fa-times-circle me-2"></i>Rejeter la demande
+                    <i class="fas fa-times-circle me-2"></i>Refuser la demande
                 </h3>
                 <button type="button" class="app-modal-close" data-bs-dismiss="modal" aria-label="Close">
                     <i class="fas fa-times"></i>
@@ -296,10 +320,10 @@
                 <div class="app-modal-body">
                     <div class="app-form-group">
                         <label for="motif_rejet" class="app-form-label">
-                            <i class="fas fa-comment-alt me-2"></i>Motif du rejet <span class="text-danger">*</span>
+                            <i class="fas fa-comment-alt me-2"></i>Motif du refus <span class="text-danger">*</span>
                         </label>
                         <textarea name="motif_rejet" id="motif_rejet" class="app-form-control" rows="3" required></textarea>
-                        <div class="app-form-text">Veuillez indiquer la raison du rejet de cette demande.</div>
+                        <div class="app-form-text">Veuillez indiquer la raison du refus de cette demande.</div>
                     </div>
                 </div>
                 <div class="app-modal-footer">
@@ -307,7 +331,7 @@
                         <i class="fas fa-times me-2"></i>Annuler
                     </button>
                     <button type="submit" class="app-btn app-btn-danger">
-                        <i class="fas fa-ban me-2"></i>Rejeter
+                        <i class="fas fa-ban me-2"></i>Refuser
                     </button>
                 </div>
             </form>

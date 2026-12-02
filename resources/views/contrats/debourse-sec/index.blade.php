@@ -10,6 +10,14 @@
                 <div class="card-header">
                     <h3 class="card-title">Déboursés Secs du Contrat - {{ $contrat->nom_contrat }}</h3>
                     <div class="card-tools">
+                        @if(Route::has('contrats.debourse-sec.store') && (auth()->user()->hasPermission('debourse-sec.generate') || auth()->user()->hasPermission('debourse-sec.create') || auth()->user()->hasPermission('contrats.debourse-sec.store')))
+                        <form action="{{ route('contrats.debourse-sec.store', $contrat) }}" method="POST" class="d-inline">
+                            @csrf
+                            <button type="submit" class="btn btn-success">
+                                <i class="fas fa-plus"></i> Générer
+                            </button>
+                        </form>
+                        @endif
                         <a href="{{ route('contrats.show', $contrat) }}" class="btn btn-secondary">
                             <i class="fas fa-arrow-left"></i> Retour au contrat
                         </a>
@@ -50,9 +58,11 @@
                                         </td>
                                         <td>{{ $parent->created_at->format('d/m/Y H:i') }}</td>
                                         <td>
+                                            @if(auth()->user()->hasPermission('contrats.debourse-sec.parent.show') || auth()->user()->hasPermission('contrats.debourse-sec.index'))
                                             <a href="{{ route('contrats.debourse-sec.parent.show', [$contrat, $parent]) }}" class="btn btn-sm btn-primary">
                                                 <i class="fas fa-eye"></i> Détails
                                             </a>
+                                            @endif
                                         </td>
                                     </tr>
                                     @endforeach

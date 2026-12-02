@@ -15,6 +15,7 @@ class DemandeApprovisionnement extends Model
         'reference',
         'date_demande',
         'date_reception',
+        'objet_demande',
         'initiateur',
         'projet_id',
         'user_id',

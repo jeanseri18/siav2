@@ -19,7 +19,7 @@
             <div class="app-card text-center">
                 <div class="app-card-body">
                     <i class="fas fa-file-invoice fa-2x text-primary mb-3"></i>
-                    <h3 class="app-card-title">{{ $bonCommandes->count() }}</h3>
+                    <h3 class="app-card-title">{{ ($all ?? $bonCommandes)->count() }}</h3>
                     <p class="text-muted mb-0">Total des bons</p>
                 </div>
             </div>
@@ -28,7 +28,7 @@
             <div class="app-card text-center">
                 <div class="app-card-body">
                     <i class="fas fa-clock fa-2x text-warning mb-3"></i>
-                    <h3 class="app-card-title">{{ $bonCommandes->where('statut', 'en attente')->count() }}</h3>
+                    <h3 class="app-card-title">{{ ($all ?? $bonCommandes)->where('statut', 'en attente')->count() }}</h3>
                     <p class="text-muted mb-0">En attente</p>
                 </div>
             </div>
@@ -37,7 +37,7 @@
             <div class="app-card text-center">
                 <div class="app-card-body">
                     <i class="fas fa-check-circle fa-2x text-info mb-3"></i>
-                    <h3 class="app-card-title">{{ $bonCommandes->where('statut', 'confirmée')->count() }}</h3>
+                    <h3 class="app-card-title">{{ ($all ?? $bonCommandes)->where('statut', 'confirmée')->count() }}</h3>
                     <p class="text-muted mb-0">Confirmées</p>
                 </div>
             </div>
@@ -46,7 +46,7 @@
             <div class="app-card text-center">
                 <div class="app-card-body">
                     <i class="fas fa-truck fa-2x text-success mb-3"></i>
-                    <h3 class="app-card-title">{{ $bonCommandes->where('statut', 'livrée')->count() }}</h3>
+                    <h3 class="app-card-title">{{ ($all ?? $bonCommandes)->where('statut', 'livrée')->count() }}</h3>
                     <p class="text-muted mb-0">Livrées</p>
                 </div>
             </div>
@@ -87,13 +87,26 @@
         @endif
 
         <div class="app-card-body app-table-responsive">
+            @include('partials.stock-statut-tabs', [
+                'ongletCourant' => $onglet ?? 'en_cours',
+                'routeName' => 'bon-commandes.index',
+                'counts' => $counts ?? [],
+            ])
             <table id="bonCommandeTable" class="app-table display">
                 <thead>
                     <tr>
                         <th>Référence</th>
+                        <th>Objet de la demande</th>
+                        <th>Projet</th>
                         <th>Date</th>
                         <th>Fournisseur</th>
-                        <th>Montant</th>
+                        <th>Créé par</th>
+                        <th>Montant HT</th>
+                        <th>Taux TVA</th>
+                        <th>Montant TVA</th>
+                        <th>Montant total</th>
+                        <th>Mode de règlement</th>
+                        <th>Condition de paiement</th>
                         <th>Statut</th>
                         <th style="width: 200px;">Actions</th>
                     </tr>
@@ -109,6 +122,22 @@
                                 <a href="{{ route('bon-commandes.show', $bonCommande) }}" class="app-fw-bold text-decoration-none">{{ $bonCommande->reference }}</a>
                             </div>
                         </td>
+                        <td>{{ \App\Support\ObjetDemande::depuisBc($bonCommande) ?: '—' }}</td>
+                        <td>
+                            @php
+                                $libelleProjet = \App\Support\ImputationProjet::depuisBc($bonCommande);
+                            @endphp
+                            @if($libelleProjet !== '—')
+                                <div class="app-d-flex app-align-items-center app-gap-2">
+                                    <div class="item-icon">
+                                        <i class="fas fa-project-diagram text-info"></i>
+                                    </div>
+                                    <span>{{ $libelleProjet }}</span>
+                                </div>
+                            @else
+                                <span class="app-badge app-badge-light">N/A</span>
+                            @endif
+                        </td>
                         <td>{{ $bonCommande->date_commande->format('d/m/Y') }}</td>
                         <td>
                             <div class="app-d-flex app-align-items-center app-gap-2">
@@ -118,10 +147,22 @@
                                 <span>{{ $bonCommande->fournisseur ? $bonCommande->fournisseur->nom_raison_sociale : 'N/A' }}</span>
                             </div>
                         </td>
-                        <td class="app-fw-bold text-success">
-                            <i class="fas fa-coins me-1"></i>
-                            {{ number_format($bonCommande->montant_total, 0, ',', ' ') }} FCFA
-                        </td>
+                        @php
+                            $tauxTva = (float) ($tauxTvaParFournisseur[(string) $bonCommande->fournisseur_id] ?? 0);
+                            $montantHt = (float) $bonCommande->montant_total;
+                            $montantTva = $montantHt * $tauxTva / 100;
+                            $montantTtc = $montantHt + $montantTva;
+                            $createur = trim(($bonCommande->user->prenom ?? '').' '.($bonCommande->user->nom ?? ''));
+                            $modeReglement = $bonCommande->fournisseur?->mode_paiement ?: ($bonCommande->mode_reglement ?: '—');
+                            $conditionPaiement = $bonCommande->fournisseur?->delai_paiement ?: ($bonCommande->conditions_paiement ?: '—');
+                        @endphp
+                        <td>{{ $createur !== '' ? $createur : '—' }}</td>
+                        <td class="app-fw-bold">{{ number_format($montantHt, 0, ',', ' ') }} FCFA</td>
+                        <td>{{ rtrim(rtrim(number_format($tauxTva, 2, ',', ' '), '0'), ',') }} %</td>
+                        <td>{{ number_format($montantTva, 0, ',', ' ') }} FCFA</td>
+                        <td class="app-fw-bold text-success">{{ number_format($montantTtc, 0, ',', ' ') }} FCFA</td>
+                        <td>{{ $modeReglement }}</td>
+                        <td>{{ $conditionPaiement }}</td>
                         <td>
                             @php
                                 $statutClass = '';
@@ -150,7 +191,7 @@
                             @endphp
                             <span class="app-badge app-badge-{{ $statutClass }} app-badge-pill">
                                 <i class="fas fa-{{ $statutIcon }} me-1"></i> 
-                                {{ ucfirst($bonCommande->statut) }}
+                                {{ $bonCommande->validee_dg_at && ! in_array($bonCommande->statut, ['livrée', 'reçu', 'annulée', 'rejetée'], true) ? 'Validée DG' : ucfirst($bonCommande->statut) }}
                             </span>
                         </td>
                         <td>
@@ -170,12 +211,12 @@
                                         </a>
                                     </li>
                                     @endif
-                                    @if(auth()->user()->hasPermission('bon-commandes.confirm'))
+                                    @if(auth()->user()->peutApprouverBonCommande())
                                     <li>
                                         <form action="{{ route('bon-commandes.confirm', $bonCommande) }}" method="POST">
                                             @csrf
-                                            <button type="submit" class="dropdown-item text-success" style="border: none; background: none; width: 100%; text-align: left;">
-                                                <i class="fas fa-check me-2"></i>Confirmer
+                                            <button type="submit" class="dropdown-item text-success" style="border: none; background: none; width: 100%; text-align: left;" onclick="return confirm('Approuver ce bon de commande (visa RAF) ?')">
+                                                <i class="fas fa-check me-2"></i>Approuver (RAF)
                                             </button>
                                         </form>
                                     </li>
@@ -192,6 +233,16 @@
                                         </form>
                                     </li>
                                     @endif
+                                    @endif
+                                    @if($bonCommande->statut === 'confirmée' && $bonCommande->validee_dg_at === null && auth()->user()->peutValiderBonCommandeDg())
+                                    <li>
+                                        <form action="{{ route('bon-commandes.valider-dg', $bonCommande) }}" method="POST">
+                                            @csrf
+                                            <button type="submit" class="dropdown-item text-primary" style="border: none; background: none; width: 100%; text-align: left;" onclick="return confirm('Valider cette confirmation et passer le bon à Terminé ?')">
+                                                <i class="fas fa-stamp me-2"></i>Valider (DG)
+                                            </button>
+                                        </form>
+                                    </li>
                                     @endif
                                 </ul>
                             </div>

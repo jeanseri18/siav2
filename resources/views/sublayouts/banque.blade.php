@@ -14,7 +14,7 @@
 
    
     <div class="dashboard-grid">
-         @if(auth()->user()->hasPermission('banques.show'))
+         @if(auth()->user()->peutVoirUi('card.banque.comptes'))
         <a href="{{ route('banques.index') }}" class="dashboard-card primary">
             <div class="card-icon">
                 <i class="fas fa-landmark"></i>
@@ -25,7 +25,7 @@
             </div>
         </a>
         @endif
-         @if(auth()->user()->hasPermission('banques.show'))
+         @if(auth()->user()->peutVoirUi('card.banque.mouvements'))
         <a href="{{ route('banque.mouvements.create') }}" class="dashboard-card info">
             <div class="card-icon">
                 <i class="fas fa-plus-circle"></i>
@@ -37,7 +37,7 @@
         </a>
         @endif
 
-         @if(auth()->user()->hasPermission('banques.show'))
+         @if(auth()->user()->peutVoirUi('card.banque.mouvements'))
         <a href="{{ route('banque.mouvements.index') }}" class="dashboard-card warning">
             <div class="card-icon">
                 <i class="fas fa-list"></i>
@@ -49,7 +49,7 @@
         </a>
         @endif
 
-         @if(auth()->user()->hasPermission('banques.show'))
+         @if(auth()->user()->peutVoirUi('card.banque.soldes'))
         <a href="{{ route('banque.soldes.index') }}" class="dashboard-card success">
             <div class="card-icon">
                 <i class="fas fa-balance-scale"></i>
@@ -57,6 +57,18 @@
             <div class="card-content">
                 <h3>Comparer les soldes</h3>
                 <p>Prévisionnel vs réel, par banque</p>
+            </div>
+        </a>
+        @endif
+
+        @if(auth()->user()->peutVoirUi('card.banque.julaya') || in_array(auth()->user()->role, ['admin', 'dg', 'raf', 'comptable'], true))
+        <a href="{{ route('comptes_julaya.index') }}" class="dashboard-card info">
+            <div class="card-icon">
+                <i class="fas fa-mobile-alt"></i>
+            </div>
+            <div class="card-content">
+                <h3>Comptes Julaya</h3>
+                <p>Gérer les comptes Mobile Money pour les demandes de dépense</p>
             </div>
         </a>
         @endif

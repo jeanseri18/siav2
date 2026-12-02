@@ -12,13 +12,14 @@
             <h2 class="app-card-title">
                 <i class="fas fa-file-contract me-2"></i>Liste de Tous les Contrats
             </h2>
-            @if(auth()->user()->hasPermission('contrats.allcreate'))
             <div class="app-card-actions">
+                <input type="search" id="contratSearch" class="form-control" placeholder="Rechercher un contrat…" aria-label="Rechercher un contrat" style="min-width: 260px;">
+                @if(auth()->user()->hasPermission('contrats.allcreate'))
                 <a href="{{ route('contrats.allcreate') }}" class="app-btn app-btn-primary app-btn-icon">
                     <i class="fas fa-plus"></i> Créer un nouveau contrat
                 </a>
+                @endif
             </div>
-            @endif
         </div>
 
         @if(session('success'))
@@ -161,12 +162,18 @@
 <script>
 $(document).ready(function() {
     // Initialiser DataTable
-    $('#contractsTable').DataTable({
+    var tableContrats = $('#contractsTable').DataTable({
+        dom: 'rt<"dt-footer"ip>',
         language: {
-            url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'
+            url: 'https://cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json',
+            search: 'Rechercher :'
         },
         responsive: true,
         order: [[0, 'desc']]
+    });
+
+    $('#contratSearch').on('input', function () {
+        tableContrats.search(this.value).draw();
     });
     
     // Confirmation de suppression

@@ -3,9 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Vente;
+use App\Models\VentePrestation;
 use App\Models\Devis;
 use App\Models\Article;
 use App\Models\ClientFournisseur;
+use App\Models\MouvementStock;
+use App\Models\Projet;
+use App\Models\StockProjet;
 use App\Http\Controllers\Concerns\ExportsListPdf;
 use App\Support\PdfBranding;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -16,10 +20,29 @@ class VenteController extends Controller
 {
     use ExportsListPdf;
 
-    public function index()
+    public function index(Request $request)
     {
-        $ventes = Vente::with('client', 'articles', 'devis')->get();
-        return view('ventes.index', compact('ventes'));
+        $onglet = $request->get('onglet', 'en_cours');
+        if (! in_array($onglet, ['en_cours', 'termine', 'refuse', 'factures'], true)) {
+            $onglet = 'en_cours';
+        }
+
+        $all = Vente::with('client', 'articles', 'devis')->orderByDesc('created_at')->get();
+        $counts = [
+            'en_cours' => $all->where('statut', 'En attente')->count(),
+            'termine' => $all->where('statut', 'Payée')->count(),
+            'refuse' => $all->whereIn('statut', ['Refusée', 'Annulée'])->count(),
+            'factures' => $all->filter(fn ($vente) => filled($vente->facture_numero))->count(),
+        ];
+
+        $ventes = match ($onglet) {
+            'termine' => $all->where('statut', 'Payée')->values(),
+            'refuse' => $all->whereIn('statut', ['Refusée', 'Annulée'])->values(),
+            'factures' => $all->filter(fn ($vente) => filled($vente->facture_numero))->values(),
+            default => $all->where('statut', 'En attente')->values(),
+        };
+
+        return view('ventes.index', compact('ventes', 'onglet', 'counts'));
     }
 
     public function exportListePdf()
@@ -55,7 +78,168 @@ class VenteController extends Controller
         $clients = ClientFournisseur::where('type', 'Client')->get();
         $articles = Article::with('uniteMesure')->get();
         $devis = Devis::nonUtilises()->with('client', 'articles')->get();
-        return view('ventes.create', compact('clients', 'articles', 'devis'));
+        $designationsPrestations = VentePrestation::query()
+            ->whereNotNull('nom_prestation')
+            ->where('nom_prestation', '!=', '')
+            ->distinct()
+            ->orderBy('nom_prestation')
+            ->pluck('nom_prestation');
+
+        $lignesVente = [];
+        $prestationsVente = [];
+
+        return view('ventes.create', compact(
+            'clients',
+            'articles',
+            'devis',
+            'designationsPrestations',
+            'lignesVente',
+            'prestationsVente'
+        ));
+    }
+
+    public function edit(Vente $vente)
+    {
+        if ($vente->statut !== 'En attente') {
+            return redirect()
+                ->route('ventes.show', $vente)
+                ->with('error', 'Une vente déjà validée ne peut plus être modifiée.');
+        }
+
+        $vente->load(['articles.uniteMesure', 'prestations']);
+
+        $clients = ClientFournisseur::where('type', 'Client')->get();
+        $articles = Article::with('uniteMesure')->get();
+        $devis = Devis::nonUtilises()->with('client', 'articles')->get();
+        $designationsPrestations = VentePrestation::query()
+            ->whereNotNull('nom_prestation')
+            ->where('nom_prestation', '!=', '')
+            ->distinct()
+            ->orderBy('nom_prestation')
+            ->pluck('nom_prestation');
+
+        $lignesVente = $vente->articles->map(fn ($article) => [
+            'id' => $article->id,
+            'nom' => $article->nom,
+            'quantite' => (int) $article->pivot->quantite,
+            'prix_unitaire' => (float) $article->pivot->prix_unitaire,
+        ])->values();
+
+        $prestationsVente = $vente->prestations->map(fn ($prestation) => [
+            'nom' => $prestation->nom_prestation,
+            'quantite' => (int) $prestation->quantite,
+            'montant' => (float) $prestation->prix_unitaire,
+        ])->values();
+
+        return view('ventes.create', compact(
+            'clients',
+            'articles',
+            'devis',
+            'designationsPrestations',
+            'vente',
+            'lignesVente',
+            'prestationsVente'
+        ));
+    }
+
+    public function update(Request $request, Vente $vente)
+    {
+        if ($vente->statut !== 'En attente') {
+            return redirect()
+                ->route('ventes.show', $vente)
+                ->with('error', 'Une vente déjà validée ne peut plus être modifiée.');
+        }
+
+        $request->validate([
+            'client_id' => 'required|exists:client_fournisseurs,id',
+            'numero_client' => 'required|string|max:255',
+            'nom_client' => 'required|string|max:255',
+            'commentaire' => 'nullable|string',
+            'description' => 'nullable|string',
+            'articles' => 'required|array|min:1',
+            'articles.*.id' => 'required|exists:articles,id',
+            'articles.*.quantite' => 'required|integer|min:1',
+            'articles.*.prix_unitaire' => 'nullable|numeric|min:0',
+            'prestations' => 'nullable|array',
+            'prestations.*.nom' => 'required_with:prestations|string|max:255',
+            'prestations.*.quantite' => 'required_with:prestations|integer|min:1',
+            'prestations.*.montant' => 'required_with:prestations|numeric|min:0',
+        ]);
+
+        DB::transaction(function () use ($request, $vente) {
+            $vente->load('articles');
+            $this->reintegrerStockVente($vente);
+            $vente->articles()->detach();
+            $vente->prestations()->delete();
+
+            $totalHT = 0;
+            $articles = [];
+            foreach ($request->articles as $articleData) {
+                $article = Article::findOrFail($articleData['id']);
+                $prixSaisi = $articleData['prix_unitaire'] ?? null;
+                $prixUnitaireHT = ($prixSaisi !== null && $prixSaisi !== '')
+                    ? (float) $prixSaisi
+                    : (float) ($article->cout_moyen_pondere ?? $article->prix_unitaire ?? 0);
+                $montantTotal = $prixUnitaireHT * $articleData['quantite'];
+
+                $articles[] = [
+                    'id' => $article->id,
+                    'quantite' => $articleData['quantite'],
+                    'prix_unitaire' => $prixUnitaireHT,
+                    'sous_total' => $montantTotal,
+                ];
+                $totalHT += $montantTotal;
+            }
+
+            $totalPrestations = 0;
+            if ($request->filled('prestations')) {
+                foreach ($request->prestations as $prestation) {
+                    $totalPrestations += $prestation['quantite'] * $prestation['montant'];
+                }
+            }
+
+            $totalHT += $totalPrestations;
+            $tva = $totalHT * 0.18;
+            $totalTTC = $totalHT + $tva;
+
+            $vente->update([
+                'client_id' => $request->client_id,
+                'numero_client' => $request->numero_client,
+                'nom_client' => $request->nom_client,
+                'description' => $request->description,
+                'commentaire' => $request->commentaire,
+                'total' => $totalTTC,
+                'total_ht' => $totalHT,
+                'tva' => $tva,
+                'total_ttc' => $totalTTC,
+            ]);
+
+            foreach ($articles as $articleData) {
+                $vente->articles()->attach($articleData['id'], [
+                    'quantite' => $articleData['quantite'],
+                    'prix_unitaire' => $articleData['prix_unitaire'],
+                    'sous_total' => $articleData['sous_total'],
+                ]);
+
+                $article = Article::findOrFail($articleData['id']);
+                $this->sortirStockPourVente($article, (float) $articleData['quantite'], $vente);
+            }
+
+            if ($request->filled('prestations')) {
+                foreach ($request->prestations as $prestation) {
+                    $vente->prestations()->create([
+                        'nom_prestation' => $prestation['nom'],
+                        'quantite' => $prestation['quantite'],
+                        'prix_unitaire' => $prestation['montant'],
+                        'montant_total' => $prestation['quantite'] * $prestation['montant'],
+                    ]);
+                }
+            }
+        });
+
+        return redirect()
+            ->route('ventes.show', $vente)
+            ->with('success', 'Vente modifiée. Elle reste en attente de validation.');
     }
 
     public function store(Request $request)
@@ -65,10 +249,12 @@ class VenteController extends Controller
             'numero_client' => 'required|string|max:255',
             'nom_client' => 'required|string|max:255',
             'commentaire' => 'nullable|string',
+            'description' => 'nullable|string',
             'devis_id' => 'nullable|exists:devis,id',
             'articles' => 'required|array|min:1',
             'articles.*.id' => 'required|exists:articles,id',
             'articles.*.quantite' => 'required|integer|min:1',
+            'articles.*.prix_unitaire' => 'nullable|numeric|min:0',
             'prestations' => 'nullable|array',
             'prestations.*.nom' => 'required_with:prestations|string|max:255',
             'prestations.*.quantite' => 'required_with:prestations|integer|min:1',
@@ -78,10 +264,15 @@ class VenteController extends Controller
         DB::transaction(function () use ($request) {
             $totalHT = 0;
             $articles = [];
+            $description = $request->description;
 
-            // Si un devis est sélectionné, utiliser ses articles
+            // Si un devis est sélectionné, utiliser ses articles.
+            // La description saisie à la main est conservée ; sinon celle du devis est reprise.
             if ($request->devis_id) {
                 $devis = Devis::with('articles')->findOrFail($request->devis_id);
+                if (! filled($description)) {
+                    $description = $devis->description;
+                }
                 
                 // Marquer le devis comme utilisé
                 $devis->update(['utilise_pour_vente' => true]);
@@ -103,7 +294,10 @@ class VenteController extends Controller
                 foreach ($request->articles as $articleData) {
                     $article = Article::findOrFail($articleData['id']);
 
-                    $prixUnitaireHT = $article->cout_moyen_pondere;
+                    $prixSaisi = $articleData['prix_unitaire'] ?? null;
+                    $prixUnitaireHT = ($prixSaisi !== null && $prixSaisi !== '')
+                        ? (float) $prixSaisi
+                        : (float) ($article->cout_moyen_pondere ?? $article->prix_unitaire ?? 0);
                     $montantTotal = $prixUnitaireHT * $articleData['quantite'];
 
                     $articles[] = [
@@ -134,6 +328,7 @@ class VenteController extends Controller
                 'devis_id' => $request->devis_id,
                 'numero_client' => $request->numero_client,
                 'nom_client' => $request->nom_client,
+                'description' => $description,
                 'commentaire' => $request->commentaire,
                 'total' => $totalTTC,
                 'total_ht' => $totalHT,
@@ -151,7 +346,7 @@ class VenteController extends Controller
                 ]);
 
                 $article = Article::findOrFail($articleData['id']);
-                $article->decrement('quantite_stock', $articleData['quantite']);
+                $this->sortirStockPourVente($article, (float) $articleData['quantite'], $vente);
             }
 
             // Enregistrer les prestations
@@ -204,6 +399,49 @@ class VenteController extends Controller
         $numero = 'FP' . $vente->created_at->format('mY') . '-' . str_pad((string) $vente->id, 5, '0', STR_PAD_LEFT);
 
         return $pdf->stream('Facture_proforma_' . $numero . '.pdf');
+    }
+
+    public function genererFacture(Vente $vente)
+    {
+        if ($vente->statut !== 'Payée') {
+            return redirect()
+                ->route('ventes.show', $vente)
+                ->with('error', 'Seule une vente validée peut donner lieu à une facture de vente.');
+        }
+
+        if (! filled($vente->facture_numero)) {
+            $vente->facture_numero = $this->numeroFactureVente();
+            $vente->facture_emise_at = now();
+            $vente->save();
+        }
+
+        $vente->load(['client', 'articles.uniteMesure', 'devis', 'prestations']);
+
+        $buId = session('selected_bu') ? (int) session('selected_bu') : null;
+        $pdfBranding = PdfBranding::forBu($buId);
+
+        $pdf = Pdf::loadView('ventes.facture-proforma-pdf', [
+            'vente' => $vente,
+            'pdfBranding' => $pdfBranding,
+            'configGlobal' => $pdfBranding['config'],
+            'factureVente' => true,
+        ])
+            ->setPaper('a4', 'portrait')
+            ->setOption('defaultFont', 'DejaVu Sans');
+
+        return $pdf->stream('Facture_vente_'.$vente->facture_numero.'.pdf');
+    }
+
+    private function numeroFactureVente(): string
+    {
+        $base = 'FV'.now()->format('YmdHis');
+        if (! Vente::where('facture_numero', $base)->exists()) {
+            return $base;
+        }
+
+        $suffixe = (int) Vente::where('facture_numero', 'like', $base.'%')->count() + 1;
+
+        return $base.str_pad((string) $suffixe, 2, '0', STR_PAD_LEFT);
     }
 
     /**
@@ -299,8 +537,105 @@ class VenteController extends Controller
 
     public function destroy(Vente $vente)
     {
-        $vente->delete();
+        DB::transaction(function () use ($vente) {
+            $vente->load('articles');
+            $this->reintegrerStockVente($vente);
+            $vente->delete();
+        });
+
         return redirect()->route('ventes.index')->with('success', 'Vente supprimée.');
+    }
+
+    /**
+     * Retire la quantité vendue du stock projet affiché (liste des articles) et du stock catalogue.
+     */
+    private function sortirStockPourVente(Article $article, float $quantite, Vente $vente): void
+    {
+        if ($quantite <= 0) {
+            return;
+        }
+
+        $article->quantite_stock = (float) $article->quantite_stock - $quantite;
+        $article->save();
+
+        $buId = session('selected_bu');
+        $projetIds = $buId
+            ? Projet::where('bu_id', $buId)->pluck('id')->all()
+            : [];
+
+        $query = StockProjet::query()
+            ->where('article_id', $article->id)
+            ->where('quantite', '>', 0);
+
+        if ($projetIds !== []) {
+            $query->whereIn('id_projet', $projetIds);
+        }
+
+        $sessionProjet = (int) session('projet_id');
+        $stocks = $query
+            ->orderByRaw('CASE WHEN id_projet = ? THEN 0 ELSE 1 END', [$sessionProjet])
+            ->orderByRaw('CASE WHEN id_contrat IS NULL THEN 0 ELSE 1 END')
+            ->orderByDesc('quantite')
+            ->lockForUpdate()
+            ->get();
+
+        $reste = $quantite;
+        $rang = 0;
+        foreach ($stocks as $stock) {
+            if ($reste <= 0) {
+                break;
+            }
+
+            $avant = (float) $stock->quantite;
+            $prise = min($avant, $reste);
+            if ($prise <= 0) {
+                continue;
+            }
+
+            $stock->quantite = $avant - $prise;
+            $stock->save();
+            $reste -= $prise;
+            $rang++;
+
+            MouvementStock::creerMouvement(
+                $stock->id,
+                'sortie',
+                $prise,
+                $avant,
+                (float) $stock->quantite,
+                now()->toDateString(),
+                'Vente #'.str_pad((string) $vente->id, 4, '0', STR_PAD_LEFT).' — '.$vente->nom_client,
+                'VTE-'.$vente->id.'-A'.$article->id.'-'.$rang,
+                [
+                    'vente_id' => $vente->id,
+                    'article_id' => $article->id,
+                ]
+            );
+        }
+    }
+
+    /**
+     * Annule la sortie de stock d'une vente (suppression).
+     */
+    private function reintegrerStockVente(Vente $vente): void
+    {
+        $mouvements = MouvementStock::query()
+            ->where('reference_mouvement', 'like', 'VTE-'.$vente->id.'-A%')
+            ->get();
+
+        foreach ($mouvements as $mouvement) {
+            $stock = StockProjet::find($mouvement->stock_projet_id);
+            if ($stock) {
+                $stock->quantite = (float) $stock->quantite + (float) $mouvement->quantite;
+                $stock->save();
+            }
+            $mouvement->delete();
+        }
+
+        foreach ($vente->articles as $article) {
+            $article->quantite_stock = (float) $article->quantite_stock + (float) $article->pivot->quantite;
+            $article->save();
+        }
     }
     public function updateStatus($venteId)
     {
@@ -308,17 +643,32 @@ class VenteController extends Controller
         $vente = Vente::findOrFail($venteId);
 
         // Vérifier si la vente n'est pas déjà validée
-        if ($vente->statut !== 'Payée') {
-            // Mettre à jour le statut
-            $vente->statut = 'Payée';
-            $vente->save();
-
-            // Rediriger avec succès
-            return redirect()->route('ventes.show', $venteId)->with('success', 'Vente validée avec succès');
+        if ($vente->statut !== 'En attente') {
+            return redirect()->route('ventes.show', $venteId)->with('error', 'Seule une vente en cours peut être validée.');
         }
 
-        // Rediriger si déjà validée
-        return redirect()->route('ventes.show', $venteId)->with('error', 'La vente a déjà été validée');
+        $vente->statut = 'Payée';
+        $vente->save();
+
+        return redirect()
+            ->route('ventes.index', ['onglet' => 'termine'])
+            ->with('success', 'Vente validée. Elle est rangée dans Terminé. Vous pouvez maintenant générer la facture de vente.');
+    }
+
+    public function refuser($venteId)
+    {
+        $vente = Vente::findOrFail($venteId);
+
+        if ($vente->statut !== 'En attente') {
+            return redirect()->route('ventes.show', $venteId)->with('error', 'Seule une vente en cours peut être refusée.');
+        }
+
+        $vente->statut = 'Refusée';
+        $vente->save();
+
+        return redirect()
+            ->route('ventes.index', ['onglet' => 'refuse'])
+            ->with('success', 'Vente refusée. Elle est rangée dans Refusé.');
     }
 
     public function showReportForm()

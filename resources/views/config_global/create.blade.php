@@ -39,7 +39,15 @@
                                 <i class="fas fa-building me-2"></i>Nom de l'entreprise:
                             </label>
                             <input type="text" name="nom_entreprise" class="app-form-control">
-                            <div class="app-form-text">Nom officiel de l'entreprise</div>
+                            <div class="app-form-text">Nom commercial (ex. SIA-Sarl)</div>
+                        </div>
+
+                        <div class="app-form-group">
+                            <label for="raison_sociale" class="app-form-label">
+                                <i class="fas fa-file-signature me-2"></i>Raison sociale:
+                            </label>
+                            <input type="text" name="raison_sociale" class="app-form-control" value="SOCIETE D'INGENIERIE EN AFRIQUE">
+                            <div class="app-form-text">Nom légal complet</div>
                         </div>
                         
                         <div class="app-form-group">

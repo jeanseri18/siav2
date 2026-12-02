@@ -17,6 +17,16 @@ class FraisGenerauxController extends Controller
             DB::beginTransaction();
 
             $dqe = DQE::findOrFail($dqeId);
+
+            if (FraisGenerauxParent::where('dqe_id', $dqe->id)
+                ->where('type', FraisGenerauxParent::TYPE_PREVISIONNEL)
+                ->exists()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Des frais généraux prévisionnels existent déjà pour ce DQE.',
+                ], 422);
+            }
+
             $rubriques = $dqe->lignes()->distinct()->pluck('id_rubrique');
             $totalGenere = 0;
 

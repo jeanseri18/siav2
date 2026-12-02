@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Lignes de Prestation')
+@section('title', 'Créer un décompte')
 
 @section('content')
 <div class="container-fluid">
@@ -9,12 +9,12 @@
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <h2 class="mb-1">
-                        <i class="fas fa-eye me-2"></i>Lignes de Prestation
+                        <i class="fas fa-file-invoice-dollar me-2"></i>Créer un décompte
                     </h2>
                     <nav aria-label="breadcrumb">
                         <ol class="breadcrumb">
                             <li class="breadcrumb-item"><a href="{{ route('prestations.index') }}">Prestations</a></li>
-                            <li class="breadcrumb-item active">Voir les lignes</li>
+                            <li class="breadcrumb-item active">Créer un décompte</li>
                         </ol>
                     </nav>
                 </div>
@@ -68,9 +68,19 @@
 
     <!-- Lignes de prestation -->
     @if(!empty($lignesParHierarchie))
+        @php
+            $totalGeneralMontant = 0;
+            $totalGeneralPaye = 0;
+            $totalGeneralReste = 0;
+        @endphp
         <form action="{{ route('prestations.validerPaiements', $prestation->id) }}" method="POST">
             @csrf
             @foreach($lignesParHierarchie as $categorieData)
+                @php
+                    $sousTotalLot = 0;
+                    $sousTotalPaye = 0;
+                    $sousTotalReste = 0;
+                @endphp
                 <div class="card mb-3">
                     <div class="card-header bg-primary text-white">
                         <h5 class="mb-0">
@@ -122,6 +132,12 @@
                                                             $totalMontant += $ligne->montant;
                                                             $totalPaye += $ligne->montant_paye;
                                                             $totalReste += $ligne->montant_reste;
+                                                            $sousTotalLot += $ligne->montant;
+                                                            $sousTotalPaye += $ligne->montant_paye;
+                                                            $sousTotalReste += $ligne->montant_reste;
+                                                            $totalGeneralMontant += $ligne->montant;
+                                                            $totalGeneralPaye += $ligne->montant_paye;
+                                                            $totalGeneralReste += $ligne->montant_reste;
                                                         @endphp
                                                         <tr>
                                                             <td>{{ $ligne->id }}</td>
@@ -170,15 +186,136 @@
                                 @endforeach
                             </div>
                         @endforeach
+                        <div class="d-flex justify-content-end">
+                            <table class="table table-sm table-bordered mb-0" style="max-width: 720px;">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th></th>
+                                        <th class="text-end" style="width: 22%;">Montant</th>
+                                        <th class="text-end" style="width: 22%;">Payé</th>
+                                        <th class="text-end" style="width: 22%;">Reste</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr class="table-warning fw-bold">
+                                        <td class="text-end">Sous-total {{ $categorieData['categorie']->nom }}</td>
+                                        <td class="text-end">{{ number_format($sousTotalLot, 2, ',', ' ') }} FCFA</td>
+                                        <td class="text-end text-success">{{ number_format($sousTotalPaye, 2, ',', ' ') }}</td>
+                                        <td class="text-end text-danger">{{ number_format($sousTotalReste, 2, ',', ' ') }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
             @endforeach
+
+            <div class="card mb-3 border-success">
+                <div class="card-body py-3">
+                    <div class="d-flex justify-content-end">
+                        <table class="table table-sm table-bordered mb-0" style="max-width: 720px;">
+                            <thead class="table-light">
+                                <tr>
+                                    <th></th>
+                                    <th class="text-end" style="width: 22%;">Montant</th>
+                                    <th class="text-end" style="width: 22%;">Payé</th>
+                                    <th class="text-end" style="width: 22%;">Reste</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr class="table-success fw-bold">
+                                    <td class="text-end">Total général</td>
+                                    <td class="text-end">{{ number_format($totalGeneralMontant, 2, ',', ' ') }} FCFA</td>
+                                    <td class="text-end text-success">{{ number_format($totalGeneralPaye, 2, ',', ' ') }}</td>
+                                    <td class="text-end text-danger">{{ number_format($totalGeneralReste, 2, ',', ' ') }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
             
-            <!-- Bouton Valider -->
-            <div class="text-end">
-                <button type="submit" class="btn btn-success btn-lg">
-                    <i class="fas fa-check-circle me-2"></i>Valider les paiements
-                </button>
+            @php
+                $soumisTva = (bool) ($beneficiaireSoumisTva ?? false);
+                $tauxAffiche = (float) ($tauxTvaBeneficiaire ?? 0);
+                $tvaPrecocee = $soumisTva;
+                $aAvance = $prestation->aAvanceDemarrage();
+                $resteAvance = $prestation->resteAvanceDemarrage();
+            @endphp
+
+            @if($aAvance)
+            <div class="card mb-3 border-warning">
+                <div class="card-header bg-warning text-dark">
+                    <strong><i class="fas fa-hand-holding-usd me-2"></i>Remboursement de l’avance de démarrage</strong>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-4">
+                            <div class="small text-muted">Avance octroyée</div>
+                            <div class="fw-bold">{{ number_format((float) $prestation->montant_avance_demarrage, 2, ',', ' ') }} FCFA</div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="small text-muted">Déjà remboursé</div>
+                            <div class="fw-bold text-success">{{ number_format($prestation->totalRembourseAvance(), 2, ',', ' ') }} FCFA</div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="small text-muted">Reste à rembourser</div>
+                            <div class="fw-bold text-danger">{{ number_format($resteAvance, 2, ',', ' ') }} FCFA</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="remboursement_avance" class="form-label">
+                                Quote-part remboursée sur ce décompte (FCFA) <span class="text-danger">*</span>
+                            </label>
+                            <input type="number"
+                                   class="form-control @error('remboursement_avance') is-invalid @enderror"
+                                   name="remboursement_avance"
+                                   id="remboursement_avance"
+                                   min="0"
+                                   max="{{ $resteAvance }}"
+                                   step="1"
+                                   value="{{ old('remboursement_avance', $resteAvance > 0 ? '' : 0) }}"
+                                   required>
+                            @error('remboursement_avance')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                            <div class="form-text">
+                                Obligatoire. Saisissez 0 si aucun remboursement sur ce décompte.
+                                Maximum : {{ number_format($resteAvance, 2, ',', ' ') }} FCFA.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            @endif
+
+            <div class="card mb-3 {{ $soumisTva ? 'border-warning' : 'border-secondary' }}">
+                <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div class="form-check mb-0">
+                        <input type="hidden" name="appliquer_tva" value="0">
+                        @if($soumisTva)
+                            <input class="form-check-input" type="checkbox" name="appliquer_tva" value="1"
+                                   id="appliquer_tva" @checked((string) old('appliquer_tva', $tvaPrecocee ? '1' : '0') === '1')>
+                            <label class="form-check-label" for="appliquer_tva">
+                                <strong>Appliquer la TVA {{ rtrim(rtrim(number_format($tauxAffiche, 2, '.', ''), '0'), '.') }} %</strong> sur ce décompte
+                                <span class="text-muted d-block small">
+                                    Le bénéficiaire est soumis à la TVA. Décochez pour un décompte HT uniquement.
+                                </span>
+                            </label>
+                        @else
+                            <input class="form-check-input" type="checkbox" id="appliquer_tva" disabled>
+                            <label class="form-check-label text-muted" for="appliquer_tva">
+                                <strong>TVA 18 % non applicable</strong>
+                                <span class="d-block small">
+                                    L’artisan ou le prestataire n’est pas soumis à la TVA — le décompte reste en HT
+                                    (attachement + fiche de versement).
+                                </span>
+                            </label>
+                        @endif
+                    </div>
+                    <button type="submit" class="btn btn-success btn-lg">
+                        <i class="fas fa-check-circle me-2"></i>Créer le décompte
+                    </button>
+                </div>
             </div>
         </form>
     @else
@@ -203,7 +340,8 @@
         <div class="card-body">
             @php
                 $decomptes = \App\Models\Decompte::where('id_prestation', $prestation->id)
-                    ->orderBy('created_at', 'desc')
+                    ->orderBy('created_at', 'asc')
+                    ->orderBy('id', 'asc')
                     ->get();
             @endphp
             
@@ -213,23 +351,39 @@
                         <thead class="table-light">
                             <tr>
                                 <th style="width: 8%;">N°</th>
-                                <th style="width: 27%;">Titre</th>
-                                <th style="width: 15%;">Date</th>
-                                <th style="width: 15%;">Pourcentage</th>
-                                <th style="width: 20%;">Montant</th>
-                                <th style="width: 22%;" class="text-center">Documents PDF</th>
+                                <th style="width: 22%;">Titre</th>
+                                <th style="width: 12%;">Date</th>
+                                <th style="width: 14%;">Taux d'avancement général</th>
+                                <th style="width: 10%;">TVA</th>
+                                <th style="width: 16%;">Montant HT</th>
+                                <th style="width: 20%;" class="text-center">Documents PDF</th>
                             </tr>
                         </thead>
                         <tbody>
                             @php $totalDecomptes = 0; @endphp
                             @foreach($decomptes as $index => $decompte)
-                                @php $totalDecomptes += $decompte->montant; @endphp
+                                @php
+                                    $totalDecomptes += $decompte->montant;
+                                    // Affichage : moyenne de tous les Taux avanc. (déjà synchronisée en contrôleur)
+                                    $tauxGeneralAffiche = $decomptes->count() === 1
+                                        ? (float) $prestation->taux_avancement
+                                        : (float) $decompte->pourcentage;
+                                @endphp
                                 <tr>
                                     <td class="text-center">Décompte {{ $index + 1 }}</td>
                                     <td>{{ $decompte->titre }}</td>
                                     <td>{{ $decompte->created_at->format('d/m/Y H:i') }}</td>
                                     <td class="text-center">
-                                        <span class="badge bg-info">{{ number_format($decompte->pourcentage, 2) }}%</span>
+                                        <span class="badge bg-info">{{ number_format($tauxGeneralAffiche, 2, ',', ' ') }}%</span>
+                                    </td>
+                                    <td class="text-center">
+                                        @if($decompte->appliquer_tva === true)
+                                            <span class="badge bg-warning text-dark">18 %</span>
+                                        @elseif($decompte->appliquer_tva === false)
+                                            <span class="badge bg-secondary">Sans TVA</span>
+                                        @else
+                                            <span class="badge bg-light text-muted">Auto</span>
+                                        @endif
                                     </td>
                                     <td class="text-end">
                                         <strong>{{ number_format($decompte->montant, 2, ',', ' ') }} FCFA</strong>
@@ -241,19 +395,17 @@
                                            title="Attachement des travaux (exécution contrat)">
                                             <i class="fas fa-table me-1"></i>Attachement
                                         </a>
-                                        <a href="{{ route('prestations.voirDecompte', [$prestation->id, $decompte->id]) }}"
-                                           class="btn btn-sm btn-primary"
-                                           target="_blank"
-                                           title="Fiche de versement artisan">
+                                        <button type="button" class="btn btn-sm btn-primary"
+                                                onclick="ouvrirVersement(@js(route('prestations.enregistrerVersement', [$prestation->id, $decompte->id])), @js($decompte->mode_paiement), @js($decompte->banque_id), @js($decompte->compte_julaya_id), {{ $decompte->demande_depense_id ? 'true' : 'false' }})">
                                             <i class="fas fa-file-pdf me-1"></i>Versement
-                                        </a>
+                                        </button>
                                     </td>
                                 </tr>
                             @endforeach
                             
                             <!-- Total -->
                             <tr class="table-success fw-bold">
-                                <td colspan="4" class="text-end">Total des décomptes :</td>
+                                <td colspan="5" class="text-end">Total des décomptes HT :</td>
                                 <td class="text-end">{{ number_format($totalDecomptes, 2, ',', ' ') }} FCFA</td>
                                 <td></td>
                             </tr>
@@ -269,5 +421,7 @@
         </div>
     </div>
 </div>
+
+@include('prestations.partials.versement-modal')
 
 @endsection

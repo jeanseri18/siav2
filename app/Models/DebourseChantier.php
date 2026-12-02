@@ -12,6 +12,8 @@ class DebourseChantier extends Model
     protected $fillable = [
         'parent_id',
         'rubrique_id',
+        'article_id',
+        'reference',
         'designation',
         'unite',
         'quantite',
@@ -33,5 +35,10 @@ class DebourseChantier extends Model
     public function rubrique(): BelongsTo
     {
         return $this->belongsTo(Rubrique::class);
+    }
+
+    public function article(): BelongsTo
+    {
+        return $this->belongsTo(Article::class);
     }
 }

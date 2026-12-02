@@ -115,6 +115,10 @@
         </div>
     @endif
 
+    @if(session('error'))
+        <div class="alert alert-danger">{{ session('error') }}</div>
+    @endif
+
     @if($errors->any())
         <div class="alert alert-danger">
             <ul class="mb-0">
@@ -124,6 +128,33 @@
             </ul>
         </div>
     @endif
+
+    @php
+        $coefEffectif = $dqe->coefEloignementEffectif();
+    @endphp
+    <div class="card mb-3">
+        <div class="card-body py-3">
+            @if($dqe->coefEloignementDefiniAuContrat())
+                <strong>Coefficient d'éloignement :</strong>
+                {{ number_format($coefEffectif, 2, ',', ' ') }} %
+                <span class="text-muted">(défini sur le contrat — appliqué au montant TTC du récapitulatif)</span>
+            @else
+                <form action="{{ route('dqe.coef.update', $dqe->id) }}" method="POST" class="row g-2 align-items-end">
+                    @csrf
+                    @method('PUT')
+                    <div class="col-md-4">
+                        <label for="coef_eloignement" class="form-label mb-1">Coefficient d'éloignement (%)</label>
+                        <input type="number" step="0.01" min="0" max="100" class="form-control" id="coef_eloignement" name="coef_eloignement"
+                               value="{{ old('coef_eloignement', $dqe->coef_eloignement) }}" placeholder="Ex. 2">
+                        <small class="text-muted">Non défini sur le contrat. Il majore le montant TTC.</small>
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-primary">Enregistrer</button>
+                    </div>
+                </form>
+            @endif
+        </div>
+    </div>
 
     <div class="card table-container">
         <div class="card-body p-0">
@@ -200,6 +231,9 @@
                                             <button type="button" class="btn btn-sm btn-outline-primary" onclick="editCategorie({{ $categorieData['categorie']->id ?? 0 }})" title="Modifier la catégorie">
                                                 <i class="fas fa-edit"></i>
                                             </button>
+                                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="supprimerCategorie({{ $categorieData['categorie']->id ?? 0 }})" title="Supprimer la catégorie">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
                                         </div>
                                     </div>
                                 </td>
@@ -259,6 +293,9 @@
                                                 <button type="button" class="btn btn-sm btn-outline-primary" onclick="editSousCategorie({{ $sousCategorieData['sousCategorie']->id ?? 0 }})" title="Modifier la sous-catégorie">
                                                     <i class="fas fa-edit"></i>
                                                 </button>
+                                                <button type="button" class="btn btn-sm btn-outline-danger" onclick="supprimerSousCategorie({{ $sousCategorieData['sousCategorie']->id ?? 0 }})" title="Supprimer la sous-catégorie">
+                                                    <i class="fas fa-trash"></i>
+                                                </button>
                                             </div>
                                         </div>
                                     </td>
@@ -280,13 +317,32 @@
                                         <td colspan="8">
                                             <div class="d-flex justify-content-between align-items-center">
                                                 <div>
-                                                    <strong>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{{ $rubriqueNom }}</strong>
-                                                    @if($rubriqueData['rubrique'])
-                                                        <small class="ms-2">(ID: {{ $rubriqueData['rubrique']->id }})</small>
-                                                    @endif
+                                                    <span class="view-mode-rubrique">
+                                                        <strong>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{{ $rubriqueNom }}</strong>
+                                                        @if($rubriqueData['rubrique'])
+                                                            <small class="ms-2">(ID: {{ $rubriqueData['rubrique']->id }})</small>
+                                                        @endif
+                                                    </span>
+                                                    <div class="edit-mode-rubrique" style="display: none;">
+                                                        <div class="input-group input-group-sm" style="max-width: 480px;">
+                                                            <input type="text" class="form-control" id="rubrique_nom_{{ $rubriqueData['rubrique']->id ?? 0 }}" value="{{ $rubriqueNom }}" placeholder="Nom de la rubrique">
+                                                            <button type="button" class="btn btn-success btn-sm" onclick="saveRubrique({{ $rubriqueData['rubrique']->id ?? 0 }})" title="Enregistrer">
+                                                                <i class="fas fa-save"></i>
+                                                            </button>
+                                                            <button type="button" class="btn btn-secondary btn-sm" onclick="cancelEditRubrique({{ $rubriqueData['rubrique']->id ?? 0 }})" title="Annuler">
+                                                                <i class="fas fa-times"></i>
+                                                            </button>
+                                                        </div>
+                                                    </div>
                                                 </div>
-                                                <div>
-                                                    <button type="button" class="btn btn-sm btn-outline-primary" onclick="ouvrirSelectionBPU({{ $rubriqueData['rubrique']->id ?? 0 }}, '{{ $rubriqueNom }}')" title="Sélectionner des lignes BPU">
+                                                <div class="view-mode-rubrique">
+                                                    <button type="button" class="btn btn-sm btn-outline-primary" onclick="editRubrique({{ $rubriqueData['rubrique']->id ?? 0 }})" title="Modifier la rubrique">
+                                                        <i class="fas fa-edit"></i>
+                                                    </button>
+                                                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="supprimerRubrique({{ $rubriqueData['rubrique']->id ?? 0 }})" title="Supprimer la rubrique">
+                                                        <i class="fas fa-trash"></i>
+                                                    </button>
+                                                    <button type="button" class="btn btn-sm btn-outline-primary" onclick="ouvrirSelectionBPU({{ $rubriqueData['rubrique']->id ?? 0 }}, '{{ addslashes($rubriqueNom) }}')" title="Sélectionner des lignes BPU">
                                                         <i class="fas fa-plus"></i> Sélectionner BPU
                                                     </button>
                                                 </div>
@@ -311,8 +367,8 @@
                                                 <input type="text" class="form-control form-control-sm edit-mode" name="unite" value="{{ $ligne->unite }}" style="display: none;">
                                             </td>
                                             <td style="text-align: right;">
-                                                <span class="view-mode">{{ number_format($ligne->quantite, 2, ',', ' ') }}</span>
-                                                <input type="number" class="form-control form-control-sm edit-mode" name="quantite" value="{{ $ligne->quantite }}" step="0.01" min="0" style="display: none;">
+                                                <span class="view-mode">{{ number_format((float) $ligne->quantite, 4, ',', ' ') }}</span>
+                                                <input type="number" class="form-control form-control-sm edit-mode" name="quantite" value="{{ number_format((float) $ligne->quantite, 4, '.', '') }}" step="0.0001" min="0" style="display: none;">
                                             </td>
                                             <td style="text-align: right; white-space: nowrap;">
                                                 <span class="view-mode">{{ number_format($ligne->pu_ht, 2, ',', ' ') }} FCFA</span>
@@ -359,6 +415,42 @@
                             <td colspan="7" style="text-align: right;"><strong>TOTAL HT:</strong></td>
                             <td style="text-align: right; white-space: nowrap;">
                                 <strong>{{ number_format($dqe->montant_total_ht, 2, ',', ' ') }} FCFA</strong>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td colspan="7" style="text-align: right;">
+                                <strong>TOTAL HT avec éloignement
+                                    @if($coefEffectif !== null)
+                                        {{ number_format($coefEffectif, 2, ',', ' ') }} %
+                                    @else
+                                        (non défini)
+                                    @endif
+                                    :
+                                </strong>
+                            </td>
+                            <td style="text-align: right; white-space: nowrap;">
+                                <strong>{{ number_format($dqe->montantHtAvecEloignement(), 2, ',', ' ') }} FCFA</strong>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td colspan="7" style="text-align: right;"><strong>TOTAL TTC :</strong></td>
+                            <td style="text-align: right; white-space: nowrap;">
+                                <strong>{{ number_format($dqe->montant_total_ttc, 2, ',', ' ') }} FCFA</strong>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td colspan="7" style="text-align: right;">
+                                <strong>TOTAL TTC avec éloignement
+                                    @if($coefEffectif !== null)
+                                        {{ number_format($coefEffectif, 2, ',', ' ') }} %
+                                    @else
+                                        (non défini)
+                                    @endif
+                                    :
+                                </strong>
+                            </td>
+                            <td style="text-align: right; white-space: nowrap;">
+                                <strong>{{ number_format($dqe->montantTtcAvecEloignement(), 2, ',', ' ') }} FCFA</strong>
                             </td>
                         </tr>
                     </tfoot>
@@ -411,8 +503,8 @@ function saveLigne(button) {
         designation: row.querySelector('input[name="designation"]').value,
         section: row.querySelector('input[name="section"]').value,
         unite: row.querySelector('input[name="unite"]').value,
-        quantite: parseFloat(row.querySelector('input[name="quantite"]').value) || 0,
-        pu_ht: parseFloat(row.querySelector('input[name="pu_ht"]').value) || 0
+        quantite: parseFloat(String(row.querySelector('input[name="quantite"]').value).replace(',', '.')) || 0,
+        pu_ht: parseFloat(String(row.querySelector('input[name="pu_ht"]').value).replace(',', '.')) || 0
     };
     
     // Ajouter le rubrique_id seulement s'il est disponible et non nul
@@ -425,6 +517,17 @@ function saveLigne(button) {
         alert('Veuillez remplir tous les champs correctement');
         return;
     }
+
+    const formatFcfa = (value) => {
+        const n = Number(value);
+        if (!Number.isFinite(n)) return '0,00 FCFA';
+        return n.toFixed(2).replace('.', ',') + ' FCFA';
+    };
+    const formatQty = (value) => {
+        const n = Number(value);
+        if (!Number.isFinite(n)) return '0,0000';
+        return n.toLocaleString('fr-FR', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+    };
     
     // Envoyer la requête AJAX
     fetch(`/dqe/lignes/${ligneId}`, {
@@ -432,57 +535,74 @@ function saveLigne(button) {
         headers: {
             'Content-Type': 'application/json',
             'Accept': 'application/json',
-            'X-CSRF-TOKEN': '{{ csrf_token() }}'
+            'X-CSRF-TOKEN': '{{ csrf_token() }}',
+            'X-Requested-With': 'XMLHttpRequest'
         },
         body: JSON.stringify(data)
     })
-    .then(response => response.json())
-    .then(result => {
-        if (result.success) {
-            // Mettre à jour l'affichage avec les nouvelles valeurs
-            const ligne = result.ligne;
-            row.querySelector('.view-mode').textContent = ligne.designation;
-            row.querySelector('input[name="designation"]').value = ligne.designation;
-            
-            row.querySelector('td:nth-child(3) .view-mode').textContent = ligne.section;
-            row.querySelector('input[name="section"]').value = ligne.section;
-            
-            row.querySelector('td:nth-child(4) .view-mode').textContent = ligne.unite;
-            row.querySelector('input[name="unite"]').value = ligne.unite;
-            
-            row.querySelector('td:nth-child(5) .view-mode').textContent = ligne.quantite.toFixed(2).replace('.', ',');
-            row.querySelector('input[name="quantite"]').value = ligne.quantite;
-            
-            row.querySelector('td:nth-child(6) .view-mode').textContent = ligne.pu_ht.toFixed(2).replace('.', ',') + ' FCFA';
-            row.querySelector('input[name="pu_ht"]').value = ligne.pu_ht;
-            
-            row.querySelector('td:nth-child(7) .view-mode').textContent = ligne.montant_ht.toFixed(2).replace('.', ',') + ' FCFA';
-            row.querySelector('td:nth-child(7) .montant-value').textContent = ligne.montant_ht.toFixed(2).replace('.', ',') + ' FCFA';
-            
-            // Revenir en mode visualisation
-            row.querySelectorAll('.view-mode').forEach(el => el.style.display = '');
-            row.querySelectorAll('.edit-mode').forEach(el => el.style.display = 'none');
-            
-            ligneEnCoursEdition = null;
-            delete anciennesValeurs[ligneId];
-            
-            // Afficher un message de succès
-            showAlert('Ligne modifiée avec succès', 'success');
-            
-            // Mettre à jour le total si nécessaire
-            if (result.dqe && result.dqe.montant_total_ht) {
-                updateTotalHT(result.dqe.montant_total_ht);
-            }
-            
-            // Mettre à jour les sous-totaux par catégorie
-            updateSousTotaux();
-        } else {
-            alert('Erreur: ' + (result.message || 'Une erreur est survenue'));
+    .then(async (response) => {
+        let result = null;
+        try {
+            result = await response.json();
+        } catch (e) {
+            // Réponse non-JSON (ex. warning PHP) alors que la sauvegarde a pu réussir
+            throw new Error('Réponse serveur invalide (HTTP ' + response.status + ')');
         }
+        if (!response.ok || !result || result.success !== true) {
+            throw new Error((result && result.message) ? result.message : ('Erreur HTTP ' + response.status));
+        }
+        return result;
+    })
+    .then(result => {
+        // Mettre à jour l'affichage avec les nouvelles valeurs
+        const ligne = result.ligne || {};
+        row.querySelector('.view-mode').textContent = ligne.designation ?? data.designation;
+        row.querySelector('input[name="designation"]').value = ligne.designation ?? data.designation;
+        
+        row.querySelector('td:nth-child(3) .view-mode').textContent = ligne.section ?? data.section;
+        row.querySelector('input[name="section"]').value = ligne.section ?? data.section;
+        
+        row.querySelector('td:nth-child(4) .view-mode').textContent = ligne.unite ?? data.unite;
+        row.querySelector('input[name="unite"]').value = ligne.unite ?? data.unite;
+        
+        const qte = ligne.quantite ?? data.quantite;
+        const pu = ligne.pu_ht ?? data.pu_ht;
+        const montant = ligne.montant_ht ?? (Number(qte) * Number(pu));
+
+        row.querySelector('td:nth-child(5) .view-mode').textContent = formatQty(qte);
+        row.querySelector('input[name="quantite"]').value = qte;
+        
+        row.querySelector('td:nth-child(6) .view-mode').textContent = formatFcfa(pu);
+        row.querySelector('input[name="pu_ht"]').value = pu;
+        
+        row.querySelector('td:nth-child(7) .view-mode').textContent = formatFcfa(montant);
+        const montantValue = row.querySelector('td:nth-child(7) .montant-value');
+        if (montantValue) {
+            montantValue.textContent = formatFcfa(montant);
+        }
+        
+        // Revenir en mode visualisation
+        row.querySelectorAll('.view-mode').forEach(el => el.style.display = '');
+        row.querySelectorAll('.edit-mode').forEach(el => el.style.display = 'none');
+        
+        ligneEnCoursEdition = null;
+        delete anciennesValeurs[ligneId];
+        
+        // Afficher un message de succès
+        showAlert('Ligne modifiée avec succès', 'success');
+        
+        // Mettre à jour le total si nécessaire
+        if (result.dqe && result.dqe.montant_total_ht != null) {
+            updateTotalHT(result.dqe.montant_total_ht);
+        }
+        
+        // Mettre à jour les sous-totaux par catégorie
+        updateSousTotaux();
     })
     .catch(error => {
         console.error('Error:', error);
-        alert('Une erreur est survenue lors de la sauvegarde.');
+        // Si la sauvegarde a quand même eu lieu côté serveur, on évite un faux négatif trop alarmant
+        alert('Erreur: ' + (error && error.message ? error.message : 'Une erreur est survenue lors de la sauvegarde.'));
     });
 }
 
@@ -512,7 +632,7 @@ function updateTotalHT(newTotal) {
     const totalCell = document.querySelector('tfoot .table-primary td:last-child strong');
     if (totalCell) {
         // S'assurer que newTotal est un nombre
-        const total = parseFloat(newTotal) || 0;
+        const total = Number(newTotal) || 0;
         totalCell.textContent = total.toFixed(2).replace('.', ',') + ' FCFA';
     }
 }
@@ -774,19 +894,15 @@ function showAlert(message, type = 'info') {
 
 // Fonctions pour l'édition des catégories
 function editCategorie(categorieId) {
-    // Masquer le mode visualisation et afficher le mode édition
     const row = document.querySelector(`#categorie_nom_${categorieId}`).closest('tr');
-    row.querySelector('.view-mode-categorie').style.display = 'none';
+    row.querySelectorAll('.view-mode-categorie').forEach(el => el.style.display = 'none');
     row.querySelector('.edit-mode-categorie').style.display = '';
-    
-    // Focus sur le champ de saisie
     document.getElementById(`categorie_nom_${categorieId}`).focus();
 }
 
 function cancelEditCategorie(categorieId) {
-    // Afficher le mode visualisation et masquer le mode édition
     const row = document.querySelector(`#categorie_nom_${categorieId}`).closest('tr');
-    row.querySelector('.view-mode-categorie').style.display = '';
+    row.querySelectorAll('.view-mode-categorie').forEach(el => el.style.display = '');
     row.querySelector('.edit-mode-categorie').style.display = 'none';
     
     // Réinitialiser la valeur du champ
@@ -839,19 +955,15 @@ function saveCategorie(categorieId) {
 
 // Fonctions pour l'édition des sous-catégories
 function editSousCategorie(sousCategorieId) {
-    // Masquer le mode visualisation et afficher le mode édition
     const row = document.querySelector(`#souscategorie_nom_${sousCategorieId}`).closest('tr');
-    row.querySelector('.view-mode-souscategorie').style.display = 'none';
+    row.querySelectorAll('.view-mode-souscategorie').forEach(el => el.style.display = 'none');
     row.querySelector('.edit-mode-souscategorie').style.display = '';
-    
-    // Focus sur le champ de saisie
     document.getElementById(`souscategorie_nom_${sousCategorieId}`).focus();
 }
 
 function cancelEditSousCategorie(sousCategorieId) {
-    // Afficher le mode visualisation et masquer le mode édition
     const row = document.querySelector(`#souscategorie_nom_${sousCategorieId}`).closest('tr');
-    row.querySelector('.view-mode-souscategorie').style.display = '';
+    row.querySelectorAll('.view-mode-souscategorie').forEach(el => el.style.display = '');
     row.querySelector('.edit-mode-souscategorie').style.display = 'none';
     
     // Réinitialiser la valeur du champ
@@ -892,12 +1004,11 @@ function saveSousCategorie(sousCategorieId) {
         currentRow = currentRow.previousElementSibling;
     }
     
-    if (!categorieId || categorieId === '0') {
-        alert('Impossible de trouver l\'ID de la catégorie parente');
-        return;
+    const payload = { nom: newNom };
+    if (categorieId && categorieId !== '0') {
+        payload.categorie_id = categorieId;
     }
-    
-    // Envoyer la requête AJAX pour mettre à jour la sous-catégorie
+
     fetch(`/dqe/sous-categories/${sousCategorieId}`, {
         method: 'PUT',
         headers: {
@@ -905,11 +1016,7 @@ function saveSousCategorie(sousCategorieId) {
             'Accept': 'application/json',
             'X-CSRF-TOKEN': '{{ csrf_token() }}'
         },
-        body: JSON.stringify({
-            nom: newNom,
-            categorie_id: categorieId,
-            _token: '{{ csrf_token() }}'
-        })
+        body: JSON.stringify(payload)
     })
     .then(response => response.json())
     .then(result => {
@@ -931,6 +1038,99 @@ function saveSousCategorie(sousCategorieId) {
         console.error('Error:', error);
         alert('Une erreur est survenue lors de la modification de la sous-catégorie.');
     });
+}
+
+function editRubrique(rubriqueId) {
+    const row = document.querySelector(`#rubrique_nom_${rubriqueId}`).closest('tr');
+    row.querySelectorAll('.view-mode-rubrique').forEach(el => el.style.display = 'none');
+    row.querySelector('.edit-mode-rubrique').style.display = '';
+    document.getElementById(`rubrique_nom_${rubriqueId}`).focus();
+}
+
+function cancelEditRubrique(rubriqueId) {
+    const row = document.querySelector(`#rubrique_nom_${rubriqueId}`).closest('tr');
+    row.querySelectorAll('.view-mode-rubrique').forEach(el => el.style.display = '');
+    row.querySelector('.edit-mode-rubrique').style.display = 'none';
+    const currentNom = row.querySelector('.view-mode-rubrique strong').textContent.trim();
+    document.getElementById(`rubrique_nom_${rubriqueId}`).value = currentNom;
+}
+
+function saveRubrique(rubriqueId) {
+    const newNom = document.getElementById(`rubrique_nom_${rubriqueId}`).value.trim();
+    if (!newNom) {
+        alert('Veuillez entrer un nom de rubrique');
+        return;
+    }
+
+    fetch(`/dqe/rubriques/${rubriqueId}`, {
+        method: 'PUT',
+        headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-CSRF-TOKEN': '{{ csrf_token() }}'
+        },
+        body: JSON.stringify({ nom: newNom })
+    })
+    .then(response => response.json())
+    .then(result => {
+        if (result.success) {
+            const row = document.querySelector(`#rubrique_nom_${rubriqueId}`).closest('tr');
+            row.querySelector('.view-mode-rubrique strong').textContent = newNom;
+            cancelEditRubrique(rubriqueId);
+            showAlert('Rubrique modifiée avec succès', 'success');
+        } else {
+            alert('Erreur: ' + (result.message || 'Une erreur est survenue'));
+        }
+    })
+    .catch(() => {
+        alert('Une erreur est survenue lors de la modification de la rubrique.');
+    });
+}
+
+function supprimerNoeud(url, message) {
+    if (!confirm(message)) {
+        return;
+    }
+
+    fetch(url, {
+        method: 'DELETE',
+        headers: {
+            'Accept': 'application/json',
+            'X-CSRF-TOKEN': '{{ csrf_token() }}'
+        }
+    })
+    .then(response => response.json())
+    .then(result => {
+        if (result.success) {
+            window.location.reload();
+        } else {
+            alert('Erreur: ' + (result.message || 'Une erreur est survenue'));
+        }
+    })
+    .catch(() => {
+        alert('Une erreur est survenue lors de la suppression.');
+    });
+}
+
+function supprimerCategorie(categorieId) {
+    supprimerNoeud(
+        `/dqe/categories/${categorieId}`,
+        'Supprimer cette catégorie, ses sous-catégories, ses rubriques et uniquement leurs lignes ?'
+    );
+}
+
+function supprimerSousCategorie(sousCategorieId) {
+    supprimerNoeud(
+        `/dqe/sous-categories/${sousCategorieId}`,
+        'Supprimer cette sous-catégorie, ses rubriques et uniquement leurs lignes ?'
+    );
+}
+
+function supprimerRubrique(rubriqueId) {
+    supprimerNoeud(
+        `/dqe/rubriques/${rubriqueId}`,
+        'Supprimer cette rubrique et uniquement ses lignes ?'
+    );
 }
 
 // Fonction pour ajouter une nouvelle rubrique
@@ -1122,7 +1322,7 @@ function afficherLignesBPU(lignes) {
                         <td style="padding-left: 80px;">${ligne.designation || ''}</td>
                         <td>${ligne.unite || ''}</td>
                         <td>${ligne.prix_unitaire ? parseFloat(ligne.prix_unitaire).toFixed(2) : '0.00'}</td>
-                        <td>${ligne.quantite ? parseFloat(ligne.quantite).toFixed(2) : '0.00'}</td>
+                        <td>${ligne.quantite ? parseFloat(ligne.quantite).toFixed(4) : '0.0000'}</td>
                         <td>${ligne.categorie ? ligne.categorie.nom : ''}</td>
                     `;
                     tbody.appendChild(row);

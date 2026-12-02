@@ -29,6 +29,31 @@
                         </div>
                     @endif
 
+                    @php
+                        $onglet = $onglet ?? 'en_cours';
+                        $counts = $counts ?? ['en_cours' => 0, 'livre' => 0, 'rejete' => 0];
+                    @endphp
+                    <ul class="nav nav-tabs mb-3">
+                        <li class="nav-item">
+                            <a class="nav-link {{ $onglet === 'en_cours' ? 'active' : '' }}"
+                               href="{{ route('demandes-ravitaillement.index', ['onglet' => 'en_cours']) }}">
+                                En cours <span class="badge bg-secondary">{{ $counts['en_cours'] }}</span>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {{ $onglet === 'livre' ? 'active' : '' }}"
+                               href="{{ route('demandes-ravitaillement.index', ['onglet' => 'livre']) }}">
+                                Livré <span class="badge bg-primary">{{ $counts['livre'] }}</span>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {{ $onglet === 'rejete' ? 'active' : '' }}"
+                               href="{{ route('demandes-ravitaillement.index', ['onglet' => 'rejete']) }}">
+                                Rejeté <span class="badge bg-danger">{{ $counts['rejete'] }}</span>
+                            </a>
+                        </li>
+                    </ul>
+
                     <div class="table-responsive">
                         <table class="table table-bordered table-striped">
                             <thead>
@@ -81,6 +106,7 @@
                                                     'rejetee' => 'danger',
                                                     'en_cours' => 'info',
                                                     'livree' => 'primary',
+                                                    'receptionnee' => 'success',
                                                     default => 'secondary'
                                                 };
                                             @endphp

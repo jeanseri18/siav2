@@ -46,6 +46,23 @@
 
 
                 <div class="row mb-3">
+                    <div class="col-md-6">
+                        <div class="form-group">
+                            <label for="coef_eloignement">Coefficient d'éloignement (%)</label>
+                            @if($contrat->coef_eloignement !== null && $contrat->coef_eloignement !== '')
+                                <input type="text" class="form-control" value="{{ rtrim(rtrim(number_format((float) $contrat->coef_eloignement, 2, ',', ' '), '0'), ',') }} % — défini sur le contrat" readonly>
+                            @else
+                                <input type="number" step="0.01" min="0" max="100" class="form-control @error('coef_eloignement') is-invalid @enderror" id="coef_eloignement" name="coef_eloignement" value="{{ old('coef_eloignement') }}" placeholder="Ex. 2 pour 2 %">
+                                <small class="text-muted">Le contrat n'a pas de coefficient. Il sera appliqué au montant TTC du récapitulatif.</small>
+                                @error('coef_eloignement')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                            @endif
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row mb-3">
                     <div class="col-md-12">
                         <div class="form-group">
                             <label for="notes">Notes</label>

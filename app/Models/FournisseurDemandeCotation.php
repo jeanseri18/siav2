@@ -18,6 +18,8 @@ class FournisseurDemandeCotation extends Model
         'date_reponse',
         'montant_total',
         'retenu',
+        'retenu_articles',
+        'retenu_prestations',
         'commentaire',
         'devis_fichier',
         'devis_fichier_nom',
@@ -27,7 +29,9 @@ class FournisseurDemandeCotation extends Model
         'repondu' => 'boolean',
         'date_reponse' => 'date',
         'montant_total' => 'decimal:2',
-        'retenu' => 'boolean'
+        'retenu' => 'boolean',
+        'retenu_articles' => 'boolean',
+        'retenu_prestations' => 'boolean',
     ];
 
     public function demandeCotation()

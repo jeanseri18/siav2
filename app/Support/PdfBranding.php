@@ -60,6 +60,38 @@ final class PdfBranding
     }
 
     /**
+     * URL web du logo (admin / HTML), indépendante du symlink storage.
+     */
+    public static function logoPublicUrl(?string $relativePath): ?string
+    {
+        if (! filled($relativePath)) {
+            if (is_file(public_path('images/sia-logo.png'))) {
+                return asset('images/sia-logo.png');
+            }
+
+            return null;
+        }
+
+        $relative = ltrim(str_replace('\\', '/', $relativePath), '/');
+        foreach ([
+            public_path($relative),
+            public_path('storage/'.$relative),
+            storage_path('app/public/'.$relative),
+        ] as $absolute) {
+            if (is_file($absolute)) {
+                if (str_starts_with($absolute, public_path())) {
+                    return asset(ltrim(str_replace(public_path(), '', $absolute), '/\\'));
+                }
+
+                // Fichier seulement dans storage → route de repli
+                return url('storage/'.$relative);
+            }
+        }
+
+        return asset('images/sia-logo.png');
+    }
+
+    /**
      * BU active en session, puis projet / demandes liées au bon de commande.
      */
     public static function resolveBuIdForBonCommande(BonCommande $bonCommande): ?int
@@ -94,8 +126,18 @@ final class PdfBranding
      */
     private static function buildCompanyBlock(?ConfigGlobal $config, ?BU $bu, string $nom): array
     {
+        $raison = filled($config?->raison_sociale)
+            ? $config->raison_sociale
+            : null;
+
+        // Libellé légal SIA si non renseigné en base
+        if (! filled($raison) && preg_match('/\bSIA\b/i', $nom)) {
+            $raison = "SOCIETE D'INGENIERIE EN AFRIQUE";
+        }
+
         return [
             'nom' => $nom,
+            'raison_sociale' => $raison,
             'localisation' => filled($config?->localisation) ? $config->localisation : ($bu?->adresse),
             'adresse_postale' => $config?->adresse_postale,
             'rccm' => filled($config?->rccm) ? $config->rccm : $bu?->numero_rccm,
@@ -110,12 +152,14 @@ final class PdfBranding
     private static function resolveLogoPath(?ConfigGlobal $config, ?BU $bu): ?string
     {
         foreach (self::logoPathCandidates($config?->logo, $bu?->logo) as $path) {
-            if (is_file($path)) {
+            if (is_file($path) && is_readable($path)) {
                 return $path;
             }
         }
 
-        return null;
+        $fallback = public_path('images/sia-logo.png');
+
+        return is_file($fallback) ? $fallback : null;
     }
 
     /**
@@ -132,13 +176,18 @@ final class PdfBranding
 
             $relative = ltrim(str_replace('\\', '/', $relative), '/');
 
+            // Déjà préfixé storage/
             if (str_starts_with($relative, 'storage/')) {
                 $paths[] = public_path($relative);
             }
 
+            // public/logos/... (recommandé Hostinger, sans symlink)
+            $paths[] = public_path($relative);
             $paths[] = public_path('storage/'.$relative);
             $paths[] = storage_path('app/public/'.$relative);
         }
+
+        $paths[] = public_path('images/sia-logo.png');
 
         return array_values(array_unique($paths));
     }

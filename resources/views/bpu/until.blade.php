@@ -278,7 +278,7 @@
                                 </div>
                                 <div class="d-flex flex-column">
                                     <small>Qté</small>
-                                    <input type="number" name="qte" class="form-control form-control-sm" placeholder="Qté" step="0.01" value="1" min="0" style="width: 85px; font-size: 14px; height: 38px;" required>
+                                    <input type="number" name="qte" class="form-control form-control-sm" placeholder="Qté" step="any" value="1" min="0" style="width: 85px; font-size: 14px; height: 38px;" required>
                                 </div>
                                 <div class="d-flex flex-column">
                                     <small>Unité</small>
@@ -291,27 +291,27 @@
                                 </div>
                                 <div class="d-flex flex-column">
                                     <small>Matériaux</small>
-                                    <input type="number" name="materiaux" class="form-control form-control-sm" placeholder="Mat." step="0.01" value="0" style="width: 110px; font-size: 14px; height: 38px;" required>
+                                    <input type="number" name="materiaux" class="form-control form-control-sm" placeholder="Mat." step="any" value="0" style="width: 110px; font-size: 14px; height: 38px;" required>
                                 </div>
                                 <div class="d-flex flex-column">
                                     <small>T.MO (%)</small>
-                                    <input type="number" name="taux_mo" class="form-control form-control-sm" placeholder="T.MO" step="0.01" value="0" style="width: 95px; font-size: 14px; height: 38px;">
+                                    <input type="number" name="taux_mo" class="form-control form-control-sm" placeholder="T.MO" step="any" value="0" style="width: 95px; font-size: 14px; height: 38px;">
                                 </div>
                                 <div class="d-flex flex-column">
                                     <small>T.MAT (%)</small>
-                                    <input type="number" name="taux_mat" class="form-control form-control-sm" placeholder="T.MAT" step="0.01" value="0" style="width: 100px; font-size: 14px; height: 38px;">
+                                    <input type="number" name="taux_mat" class="form-control form-control-sm" placeholder="T.MAT" step="any" value="0" style="width: 100px; font-size: 14px; height: 38px;">
                                 </div>
                                 <div class="d-flex flex-column">
                                     <small>T.FC (%)</small>
-                                    <input type="number" name="taux_fc" class="form-control form-control-sm" placeholder="T.FC" step="0.01" value="0" style="width: 95px; font-size: 14px; height: 38px;">
+                                    <input type="number" name="taux_fc" class="form-control form-control-sm" placeholder="T.FC" step="any" value="0" style="width: 95px; font-size: 14px; height: 38px;">
                                 </div>
                                 <div class="d-flex flex-column">
                                     <small>T.FG (%)</small>
-                                    <input type="number" name="taux_fg" class="form-control form-control-sm" placeholder="T.FG" step="0.01" value="0" style="width: 95px; font-size: 14px; height: 38px;">
+                                    <input type="number" name="taux_fg" class="form-control form-control-sm" placeholder="T.FG" step="any" value="0" style="width: 95px; font-size: 14px; height: 38px;">
                                 </div>
                                 <div class="d-flex flex-column">
                                     <small>T.BEN (%)</small>
-                                    <input type="number" name="taux_benefice" class="form-control form-control-sm" placeholder="T.BEN" step="0.01" value="0" style="width: 100px; font-size: 14px; height: 38px;">
+                                    <input type="number" name="taux_benefice" class="form-control form-control-sm" placeholder="T.BEN" step="any" value="0" style="width: 100px; font-size: 14px; height: 38px;">
                                 </div>
                                 <!-- <button type="submit" class="btn btn-primary btn-sm" style="height: 35px; font-size: 12px; padding: 0 8px;">Ajouter</button> -->
                             </div>
@@ -493,5 +493,5 @@
     })();
 </script>
 
-<script src="{{ asset('js/bpu-calculator.js') }}"></script>
+<script src="{{ asset('js/bpu-calculator.js') }}?v={{ @filemtime(public_path('js/bpu-calculator.js')) }}"></script>
 @endsection

@@ -33,14 +33,24 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // Désactivé : libère l'URI /storage/{path} pour les fichiers publics
+            // (voir la route de repli storage.file dans routes/web.php).
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],
 
+        /*
+         * Hébergements mutualisés (Hostinger, etc.) : les liens symboliques sont
+         * souvent refusés par le serveur web (erreur 403). En mettant
+         * STORAGE_PUBLIC_IN_WEBROOT=true dans le .env, les fichiers sont écrits
+         * directement dans public/storage : aucun lien symbolique n'est requis.
+         */
         'public' => [
             'driver' => 'local',
-            'root' => storage_path('app/public'),
+            'root' => env('STORAGE_PUBLIC_IN_WEBROOT', false)
+                ? public_path('storage')
+                : storage_path('app/public'),
             'url' => env('APP_URL').'/storage',
             'visibility' => 'public',
             'throw' => false,

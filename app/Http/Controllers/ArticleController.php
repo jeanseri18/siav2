@@ -96,6 +96,7 @@ class ArticleController extends Controller
                     'ravitaillement_en_cours' => 0.0,
                     'retour_ravitaillement' => 0.0,
                     'approvisionnement_en_cours' => 0.0,
+                    'vente_en_cours' => 0.0,
                     'retour_appro' => 0.0,
                     'transfert_in' => 0.0,
                     'transfert_out' => 0.0,
@@ -131,30 +132,48 @@ class ArticleController extends Controller
             return "CASE WHEN ({$expr}) > 0 THEN ({$expr}) ELSE 0 END";
         };
 
-        // — Ravitaillement en cours : approuvé mais pas encore tout livré depuis le magasin
-        $exprApprouvee = 'COALESCE(l.quantite_approuvee, l.quantite_demandee) - COALESCE(l.quantite_livree, 0)';
+        // — Ravitaillement en cours :
+        //   A) approuvé / en cours : reste à livrer depuis le magasin
+        //   B) en cours / livré : livré vers le chantier mais pas encore réceptionné par le chef
+        //      (se déduit automatiquement quand quantite_recue est renseignée à la confirmation)
+        //   Statut « receptionnee » : plus rien en cours pour cette demande.
+        $exprResteALivrer = 'COALESCE(l.quantite_approuvee, l.quantite_demandee) - COALESCE(l.quantite_livree, 0)';
         $rows = DB::table('lignes_demande_ravitaillement as l')
             ->join('demandes_ravitaillement as d', 'l.demande_ravitaillement_id', '=', 'd.id')
             ->join('contrats as c', 'd.contrat_id', '=', 'c.id')
             ->whereIn('c.id_projet', $projetIds)
-            ->where('d.statut', 'approuvee')
+            ->whereIn('d.statut', ['approuvee', 'en_cours'])
             ->groupBy('l.article_id')
-            ->selectRaw('l.article_id, SUM('.$nonNegative($exprApprouvee).') as q')
+            ->selectRaw('l.article_id, SUM('.$nonNegative($exprResteALivrer).') as q')
             ->get();
         foreach ($rows as $r) {
             $add((int) $r->article_id, 'ravitaillement_en_cours', (float) $r->q);
         }
 
-        // — Ravitaillement en cours : livré vers le chantier, pas encore tout réceptionné
         if (Schema::hasColumn('lignes_demande_ravitaillement', 'quantite_recue')) {
-            $exprLivree = 'COALESCE(l.quantite_livree, 0) - COALESCE(l.quantite_recue, 0)';
+            $exprEnTransit = 'COALESCE(l.quantite_livree, 0) - COALESCE(l.quantite_recue, 0)';
             $rows = DB::table('lignes_demande_ravitaillement as l')
                 ->join('demandes_ravitaillement as d', 'l.demande_ravitaillement_id', '=', 'd.id')
                 ->join('contrats as c', 'd.contrat_id', '=', 'c.id')
                 ->whereIn('c.id_projet', $projetIds)
                 ->whereIn('d.statut', ['en_cours', 'livree'])
+                ->whereRaw('COALESCE(l.quantite_livree, 0) > COALESCE(l.quantite_recue, 0)')
                 ->groupBy('l.article_id')
-                ->selectRaw('l.article_id, SUM('.$nonNegative($exprLivree).') as q')
+                ->selectRaw('l.article_id, SUM('.$nonNegative($exprEnTransit).') as q')
+                ->get();
+            foreach ($rows as $r) {
+                $add((int) $r->article_id, 'ravitaillement_en_cours', (float) $r->q);
+            }
+        } else {
+            // Sans colonne quantite_recue : tout le livré non clôturé reste « en cours »
+            $rows = DB::table('lignes_demande_ravitaillement as l')
+                ->join('demandes_ravitaillement as d', 'l.demande_ravitaillement_id', '=', 'd.id')
+                ->join('contrats as c', 'd.contrat_id', '=', 'c.id')
+                ->whereIn('c.id_projet', $projetIds)
+                ->whereIn('d.statut', ['en_cours', 'livree'])
+                ->where('l.quantite_livree', '>', 0)
+                ->groupBy('l.article_id')
+                ->selectRaw('l.article_id, SUM(COALESCE(l.quantite_livree, 0)) as q')
                 ->get();
             foreach ($rows as $r) {
                 $add((int) $r->article_id, 'ravitaillement_en_cours', (float) $r->q);
@@ -200,6 +219,21 @@ class ArticleController extends Controller
             ->get();
         foreach ($rows as $r) {
             $add((int) $r->article_id, 'approvisionnement_en_cours', (float) $r->q);
+        }
+
+        // — Ventes en cours : lignes des ventes encore « En attente »
+        if (Schema::hasTable('vente_articles') && Schema::hasTable('ventes')) {
+            $rows = DB::table('vente_articles as va')
+                ->join('ventes as v', 'va.vente_id', '=', 'v.id')
+                ->where('v.statut', 'En attente')
+                ->groupBy('va.article_id')
+                ->selectRaw('va.article_id, SUM(va.quantite) as q')
+                ->get();
+            foreach ($rows as $r) {
+                if ($r->article_id) {
+                    $add((int) $r->article_id, 'vente_en_cours', (float) $r->q);
+                }
+            }
         }
 
         // — Retour d’approvisionnement en attente
@@ -344,6 +378,47 @@ $request->merge([
     {
         $article->delete();
         return redirect()->route('articles.index')->with('success', 'Article supprimé avec succès.');
+    }
+
+    public function ventesEnCours(Article $article)
+    {
+        $lignes = DB::table('vente_articles as va')
+            ->join('ventes as v', 'va.vente_id', '=', 'v.id')
+            ->where('va.article_id', $article->id)
+            ->where('v.statut', 'En attente')
+            ->orderByDesc('v.created_at')
+            ->get([
+                'v.id',
+                'v.nom_client',
+                'v.numero_client',
+                'v.created_at',
+                'v.statut',
+                'va.quantite',
+                'va.prix_unitaire',
+                'va.sous_total',
+            ]);
+
+        return response()->json([
+            'article' => [
+                'id' => $article->id,
+                'nom' => $article->nom,
+            ],
+            'ventes' => $lignes->map(function ($ligne) {
+                return [
+                    'id' => (int) $ligne->id,
+                    'numero' => '#'.str_pad((string) $ligne->id, 4, '0', STR_PAD_LEFT),
+                    'client' => $ligne->nom_client ?: ($ligne->numero_client ?: '—'),
+                    'date' => $ligne->created_at
+                        ? \Illuminate\Support\Carbon::parse($ligne->created_at)->format('d/m/Y H:i')
+                        : '—',
+                    'quantite' => (float) $ligne->quantite,
+                    'prix_unitaire' => number_format((float) $ligne->prix_unitaire, 0, ',', ' '),
+                    'montant' => number_format((float) $ligne->sous_total, 0, ',', ' '),
+                    'statut' => $ligne->statut,
+                    'url' => route('ventes.show', $ligne->id),
+                ];
+            })->values(),
+        ]);
     }
 
     public function stockDetails(Article $article)

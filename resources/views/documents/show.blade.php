@@ -34,8 +34,8 @@
                             <i class="fas fa-file me-2"></i>Fichier:
                         </label>
                         <div class="app-form-control-static">
-                            <a href="{{ asset('storage/' . $document->chemin) }}" class="app-btn app-btn-info app-btn-icon" target="_blank">
-                                <i class="fas fa-eye me-2"></i>Voir le document
+                            <a href="{{ route('documents.download', $document) }}" class="app-btn app-btn-info app-btn-icon" download>
+                                <i class="fas fa-download me-2"></i>Télécharger
                             </a>
                         </div>
                     </div>

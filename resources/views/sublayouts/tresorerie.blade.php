@@ -10,7 +10,7 @@
     </div>
 
     <div class="dashboard-grid">
-        @if(auth()->user()->hasPermission('module.budget.show'))
+        @if(auth()->user()->peutVoirUi('card.tresorerie.caisse'))
         <a href="{{ route('sublayouts_caisse') }}" class="dashboard-card primary">
             <div class="card-icon">
                 <i class="fas fa-wallet"></i>
@@ -21,7 +21,7 @@
             </div>
         </a>
         @endif
-        @if(auth()->user()->hasPermission('module.budget.show'))
+        @if(auth()->user()->peutVoirUi('card.tresorerie.banque'))
         <a href="{{ route('sublayouts_banque') }}" class="dashboard-card info">
             <div class="card-icon">
                 <i class="fas fa-university"></i>
@@ -32,7 +32,7 @@
             </div>
         </a>
         @endif
-        @if(auth()->user()->hasPermission('module.budget.show'))
+        @if(auth()->user()->peutVoirUi('card.tresorerie.budget'))
         <a href="{{ route('bu-budget.index') }}" class="dashboard-card success">
             <div class="card-icon">
                 <i class="fas fa-calendar-alt"></i>
@@ -40,6 +40,17 @@
             <div class="card-content">
                 <h3>Budget BU</h3>
                 <p>Budget annuel (références / paramètres / valeurs)</p>
+            </div>
+        </a>
+        @endif
+        @if(auth()->user()->peutVoirUi('card.tresorerie.depenses'))
+        <a href="{{ route('caisse.demande-liste') }}" class="dashboard-card warning">
+            <div class="card-icon">
+                <i class="fas fa-file-invoice-dollar"></i>
+            </div>
+            <div class="card-content">
+                <h3>Demandes de dépenses</h3>
+                <p>Liste et suivi des demandes de dépenses</p>
             </div>
         </a>
         @endif
@@ -54,6 +65,8 @@
     --info-color: #17a2b8;
     --gradient-primary: linear-gradient(135deg, var(--primary-color) 0%, var(--secondary-color) 100%);
     --gradient-info: linear-gradient(135deg, var(--info-color) 0%, #20c997 100%);
+    --gradient-success: linear-gradient(135deg, var(--success-color) 0%, #20c997 100%);
+    --gradient-warning: linear-gradient(135deg, #e67e22 0%, #f39c12 100%);
     --gradient-card: linear-gradient(135deg, #ffffff 0%, #f8f9ff 100%);
     --shadow-card: 0 10px 30px rgba(3, 55, 101, 0.12);
     --shadow-hover: 0 20px 40px rgba(3, 55, 101, 0.22);
@@ -139,6 +152,8 @@
 
 .dashboard-card.primary::before { background: var(--gradient-primary); }
 .dashboard-card.info::before { background: var(--gradient-info); }
+.dashboard-card.success::before { background: var(--gradient-success); }
+.dashboard-card.warning::before { background: var(--gradient-warning); }
 
 .dashboard-card:hover {
     transform: translateY(-10px) scale(1.02);
@@ -163,6 +178,8 @@
 
 .dashboard-card.primary .card-icon { color: var(--primary-color); }
 .dashboard-card.info .card-icon { color: var(--info-color); }
+.dashboard-card.success .card-icon { color: var(--success-color); }
+.dashboard-card.warning .card-icon { color: #e67e22; }
 
 .card-content h3 {
     font-size: 1.6rem;

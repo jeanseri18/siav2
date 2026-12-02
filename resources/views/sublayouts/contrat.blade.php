@@ -7,83 +7,111 @@
 <div class="chrome-nav-section">
     <div class="chrome-tab-bar">
         <div class="chrome-tabs-container">
+            @if(auth()->user()->hasPermission('contrats.show'))
             <div class="chrome-tab {{ request()->routeIs('contrats.show') ? 'active' : '' }}">
                 <i class="fas fa-info-circle"></i>
                 <span>Détails</span>
                 <a href="{{ route('contrats.show', session('contrat_id')) }}"></a>
             </div>
+            @endif
+            @if(auth()->user()->hasPermission('bpu.index'))
             <div class="chrome-tab {{ request()->routeIs('bpu.*') ? 'active' : '' }}">
                 <i class="fas fa-calculator"></i>
                 <span>BPU</span>
                 <a href="{{ route('bpu.index') }}"></a>
             </div>
+            @endif
+            @if(auth()->user()->hasPermission('dqe.index'))
             <div class="chrome-tab {{ request()->routeIs('dqe.*') ? 'active' : '' }}">
                 <i class="fas fa-chart-bar"></i>
                 <span>DQE</span>
                 <a href="{{ route('dqe.index') }}"></a>
             </div>
+            @endif
+            @if(auth()->user()->hasPermission('contrats.debourse-sec.index'))
             <div class="chrome-tab {{ request()->routeIs('contrats.debourse-sec.*') ? 'active' : '' }}">
                 <i class="fas fa-hammer"></i>
                 <span>Déboursé Sec</span>
                 <a href="{{ route('contrats.debourse-sec.index', session('contrat_id')) }}"></a>
             </div>
+            @endif
+            @if(auth()->user()->hasPermission('contrats.frais-chantier.index'))
             <div class="chrome-tab {{ request()->routeIs('contrats.frais-chantier.*') ? 'active' : '' }}">
                 <i class="fas fa-tools"></i>
                 <span>Frais de chantier</span>
                 <a href="{{ route('contrats.frais-chantier.index', session('contrat_id')) }}"></a>
             </div>
+            @endif
+            @if(auth()->user()->hasPermission('contrats.debourse-chantier.index'))
             <div class="chrome-tab {{ request()->routeIs('contrats.debourse-chantier.*') ? 'active' : '' }}">
                 <i class="fas fa-calculator"></i>
                 <span>Déboursé chantier</span>
                 <a href="{{ route('contrats.debourse-chantier.index', session('contrat_id')) }}"></a>
             </div>
+            @endif
+            @if(auth()->user()->hasPermission('contrats.frais-generaux.index'))
             <div class="chrome-tab {{ request()->routeIs('contrats.frais-generaux.*') ? 'active' : '' }}">
                 <i class="fas fa-hard-hat"></i>
                 <span>Frais généraux</span>
                 <a href="{{ route('contrats.frais-generaux.index', session('contrat_id')) }}"></a>
             </div>
+            @endif
+            @if(auth()->user()->hasPermission('contrats.benefice.index'))
             <div class="chrome-tab {{ request()->routeIs('contrats.benefice.*') ? 'active' : '' }}">
                 <i class="fas fa-calculator"></i>
                 <span>Bénéfice</span>
                 <a href="{{ route('contrats.benefice.index', session('contrat_id')) }}"></a>
             </div>
+            @endif
+            @if(auth()->user()->hasPermission('stock.details.show'))
             <div class="chrome-tab {{ request()->routeIs('stock_contrat.*') ? 'active' : '' }}">
                 <i class="fas fa-boxes"></i>
                 <span>Stock</span>
                 <a href="{{ route('stock_contrat.index') }}"></a>
             </div>
+            @endif
+            @if(auth()->user()->hasPermission('planning.create') || auth()->user()->hasPermission('planning.index'))
             <div class="chrome-tab {{ request()->routeIs('planning.*') ? 'active' : '' }}">
                 <i class="fas fa-calendar-alt"></i>
                 <span>Planning</span>
                 <a href="{{ route('planning.index') }}"></a>
             </div>
+            @endif
+            @if(auth()->user()->hasPermission('taches.index'))
             <div class="chrome-tab {{ request()->routeIs('taches.*') ? 'active' : '' }}">
                 <i class="fas fa-tasks"></i>
                 <span>Suivie des tâches</span>
                 <a href="{{ route('taches.index') }}"></a>
             </div>
-
-
+            @endif
+            @if(auth()->user()->hasPermission('demandes-ravitaillement.create') || auth()->user()->hasPermission('demandes-ravitaillement.index'))
             <div class="chrome-tab {{ request()->routeIs('demandes-ravitaillement.*') ? 'active' : '' }}">
                 <i class="fas fa-truck"></i>
                 <span>Ravitaillement</span>
                 <a href="{{ route('demandes-ravitaillement.index') }}"></a>
             </div>
+            @endif
+            @if(auth()->user()->hasPermission('facture-contrat.index'))
             <div class="chrome-tab {{ request()->routeIs('facture-contrat.*') ? 'active' : '' }}">
                 <i class="fas fa-file-contract"></i>
                 <span>Facture Contrat</span>
                 <a href="{{ route('facture-contrat.index') }}"></a>
             </div>
+            @endif
+            @if(auth()->user()->hasPermission('document_contrat.index'))
             <div class="chrome-tab {{ request()->routeIs('document_contrat.*') ? 'active' : '' }}">
                 <i class="fas fa-folder"></i>
                 <span>Documents</span>
                 <a href="{{ route('document_contrat.index') }}"></a>
             </div>
+            @endif
+            @if(auth()->user()->hasPermission('prestations.create') || auth()->user()->hasPermission('prestations.document'))
             <div class="chrome-tab {{ request()->routeIs('prestations.*') ? 'active' : '' }}">
                 <i class="fas fa-hammer"></i>
                 <span>Artisan</span>
                 <a href="{{ route('prestations.index') }}"></a>
             </div>
+            @endif
         </div>
     </div>
 </div>

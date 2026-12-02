@@ -30,6 +30,16 @@
                 <div class="app-card-body">
                     <form action="{{ route('bon-commandes.store') }}" method="POST" class="app-form">
                         @csrf
+                        <input type="hidden" name="demande_depense_id" value="{{ old('demande_depense_id', $prefill['demande_depense_id'] ?? '') }}">
+                        <input type="hidden" name="portee_lignes" id="portee_lignes" value="{{ old('portee_lignes', $prefill['portee_lignes'] ?? request('portee_lignes', 'complet')) }}">
+                        @if(!empty($prefill['demande_depense_id']))
+                        <div class="app-alert app-alert-info mb-3">
+                            <div class="app-alert-icon"><i class="fas fa-file-invoice"></i></div>
+                            <div class="app-alert-content">
+                                <div class="app-alert-text">Bon de commande prérempli depuis la demande de dépense fournisseur. Le fournisseur, l’objet, le projet et les lignes sont repris. Vérifiez puis enregistrez.</div>
+                            </div>
+                        </div>
+                        @endif
 
                         <!-- Informations générales -->
                         <div class="app-card mb-4">
@@ -72,15 +82,32 @@
                                 <div class="app-form row">
                                     <div class="app-form col-6">
                                         <div class="app-form-group">
-                                            <label for="demande_cotation_id" class="app-form-label">
-                                                <i class="fas fa-file-invoice me-2"></i>Demande de cotation
+                                            <label for="objet_demande" class="app-form-label">
+                                                <i class="fas fa-tag me-2"></i>Objet de la demande
                                                 <span class="text-danger">*</span>
                                             </label>
+                                            <input type="text" class="app-form-control @error('objet_demande') is-invalid @enderror"
+                                                id="objet_demande" name="objet_demande" maxlength="500" required
+                                                value="{{ old('objet_demande', $prefill['objet_demande'] ?? '') }}"
+                                                placeholder="Ex. : Achat matériels électriques">
+                                            @error('objet_demande')
+                                                <div class="invalid-feedback">{{ $message }}</div>
+                                            @enderror
+                                            <div class="app-form-text">Hérité de la DC/DA/DAP si renseigné ; sinon à saisir ici.</div>
+                                        </div>
+                                    </div>
+                                    <div class="app-form col-6">
+                                        <div class="app-form-group">
+                                            <label for="demande_cotation_id" class="app-form-label">
+                                                <i class="fas fa-file-invoice me-2"></i>Demande de cotation
+                                            </label>
                                             <select class="app-form-select @error('demande_cotation_id') is-invalid @enderror" 
-                                                id="demande_cotation_id" name="demande_cotation_id" required>
-                                                <option value="">-- Sélectionner une demande de cotation --</option>
+                                                id="demande_cotation_id" name="demande_cotation_id">
+                                                <option value="">-- Aucune (BC direct depuis DA) --</option>
                                                 @foreach($demandesCotation as $demande)
-                                                    <option value="{{ $demande->id }}" {{ (string) old('demande_cotation_id', request('demande_cotation_id')) === (string) $demande->id ? 'selected' : '' }}>
+                                                    <option value="{{ $demande->id }}"
+                                                        data-objet="{{ \App\Support\ObjetDemande::depuisDc($demande) }}"
+                                                        {{ (string) old('demande_cotation_id', $prefill['demande_cotation_id'] ?? request('demande_cotation_id')) === (string) $demande->id ? 'selected' : '' }}>
                                                         {{ $demande->reference }} ({{ $demande->date_demande->format('d/m/Y') }})
                                                     </option>
                                                 @endforeach
@@ -88,9 +115,12 @@
                                             @error('demande_cotation_id')
                                                 <div class="invalid-feedback">{{ $message }}</div>
                                             @enderror
-                                            <div class="app-form-text">Cotations terminées, validées, ou en cours avec fournisseur retenu (réponse enregistrée)</div>
+                                            <div class="app-form-text">Optionnelle : un BC peut être créé directement depuis une DA approuvée / traitée</div>
                                         </div>
                                     </div>
+                                </div>
+
+                                <div class="app-form row">
                                     <div class="app-form col-6">
                                         <div class="app-form-group">
                                             <label for="fournisseur_id" class="app-form-label">
@@ -101,7 +131,10 @@
                                                 id="fournisseur_id" name="fournisseur_id" required>
                                                 <option value="">-- Sélectionner un fournisseur --</option>
                                                 @foreach($fournisseurs as $fournisseur)
-                                                    <option value="{{ $fournisseur->id }}" {{ (string) old('fournisseur_id', request('fournisseur_id')) === (string) $fournisseur->id ? 'selected' : '' }}>
+                                                    <option value="{{ $fournisseur->id }}"
+                                                        data-taux-tva="{{ $tauxTvaParFournisseur[(string) $fournisseur->id] ?? 0 }}"
+                                                        data-regime="{{ $fournisseur->regime_imposition }}"
+                                                        {{ (string) old('fournisseur_id', $prefill['fournisseur_id'] ?? request('fournisseur_id')) === (string) $fournisseur->id ? 'selected' : '' }}>
                                                         {{ $fournisseur->nom }}   {{ $fournisseur->prenoms }}
                                                     </option>
                                                 @endforeach
@@ -123,12 +156,16 @@
                                             </label>
                                             <select class="app-form-select @error('mode_reglement') is-invalid @enderror" 
                                                 id="mode_reglement" name="mode_reglement" required>
+                                                @php $modeChoisi = (string) old('mode_reglement', $prefill['mode_reglement'] ?? ''); @endphp
                                                 <option value="">-- Sélectionner un mode de règlement --</option>
                                                 @foreach($modesPaiement as $mode)
-                                                    <option value="{{ $mode->nom }}" {{ old('mode_reglement') == $mode->nom ? 'selected' : '' }}>
+                                                    <option value="{{ $mode->nom }}" @selected(mb_strtolower($modeChoisi) === mb_strtolower((string) $mode->nom))>
                                                         {{ $mode->nom }}
                                                     </option>
                                                 @endforeach
+                                                @if($modeChoisi !== '' && ! $modesPaiement->contains(fn ($mode) => mb_strtolower((string) $mode->nom) === mb_strtolower($modeChoisi)))
+                                                    <option value="{{ $modeChoisi }}" selected>{{ $modeChoisi }}</option>
+                                                @endif
                                             </select>
                                             @error('mode_reglement')
                                                 <div class="invalid-feedback">{{ $message }}</div>
@@ -144,12 +181,13 @@
                                             <select class="app-form-select @error('delai_reglement') is-invalid @enderror" 
                                                 id="delai_reglement" name="delai_reglement">
                                                 <option value="">-- Sélectionner un délai --</option>
-                                                <option value="0" {{ old('delai_reglement') == '0' ? 'selected' : '' }}>Comptant</option>
-                                                <option value="15" {{ old('delai_reglement') == '15' ? 'selected' : '' }}>15 jours</option>
-                                                <option value="30" {{ old('delai_reglement') == '30' ? 'selected' : '' }}>30 jours</option>
-                                                <option value="45" {{ old('delai_reglement') == '45' ? 'selected' : '' }}>45 jours</option>
-                                                <option value="60" {{ old('delai_reglement') == '60' ? 'selected' : '' }}>60 jours</option>
-                                                <option value="90" {{ old('delai_reglement') == '90' ? 'selected' : '' }}>90 jours</option>
+                                                @php $delaiChoisi = (string) old('delai_reglement', $prefill['delai_reglement'] ?? ''); @endphp
+                                                <option value="0" @selected($delaiChoisi === '0')>Comptant</option>
+                                                <option value="15" @selected($delaiChoisi === '15')>15 jours</option>
+                                                <option value="30" @selected($delaiChoisi === '30')>30 jours</option>
+                                                <option value="45" @selected($delaiChoisi === '45')>45 jours</option>
+                                                <option value="60" @selected($delaiChoisi === '60')>60 jours</option>
+                                                <option value="90" @selected($delaiChoisi === '90')>90 jours</option>
                                             </select>
                                             @error('delai_reglement')
                                                 <div class="invalid-feedback">{{ $message }}</div>
@@ -165,11 +203,18 @@
                                             <label for="projet_id" class="app-form-label">
                                                 <i class="fas fa-project-diagram me-2"></i>Projet
                                             </label>
+                                            @php
+                                                $projetBcChoisi = (string) old('projet_id', $prefill['projet_id'] ?? '');
+                                                if ($projetBcChoisi === '' && old('projet_autre', $prefill['projet_autre'] ?? '')) {
+                                                    $projetBcChoisi = 'autre';
+                                                }
+                                            @endphp
                                             <select class="app-form-select @error('projet_id') is-invalid @enderror" 
-                                                id="projet_id" name="projet_id">
+                                                id="projet_id" name="projet_id" onchange="toggleProjetAutreBc()">
                                                 <option value="">-- Sélectionner un projet --</option>
+                                                <option value="autre" @selected($projetBcChoisi === 'autre')>Hors projet / Autre</option>
                                                 @foreach($projets as $projet)
-                                                    <option value="{{ $projet->id }}" {{ old('projet_id') == $projet->id ? 'selected' : '' }}>
+                                                    <option value="{{ $projet->id }}" @selected($projetBcChoisi === (string) $projet->id)>
                                                         {{ $projet->nom_projet }}
                                                     </option>
                                                 @endforeach
@@ -177,7 +222,17 @@
                                             @error('projet_id')
                                                 <div class="invalid-feedback">{{ $message }}</div>
                                             @enderror
-                                            <div class="app-form-text">Projet issu de la demande d’achat / d’approvisionnement</div>
+                                            <div id="projet_autre_wrap" class="mt-2" style="{{ $projetBcChoisi === 'autre' ? '' : 'display:none;' }}">
+                                                <label for="projet_autre" class="app-form-label">Désignation hors projet <span class="text-danger">*</span></label>
+                                                <input type="text" class="app-form-control @error('projet_autre') is-invalid @enderror"
+                                                    id="projet_autre" name="projet_autre" maxlength="255"
+                                                    value="{{ old('projet_autre', $prefill['projet_autre'] ?? '') }}"
+                                                    placeholder="Ex. : Transport matériaux, Siège SIA">
+                                                @error('projet_autre')
+                                                    <div class="invalid-feedback">{{ $message }}</div>
+                                                @enderror
+                                            </div>
+                                            <div class="app-form-text">Issu de la DA / DAP, ou « Hors projet » si besoin</div>
                                         </div>
                                     </div>
                                     <div class="app-form col-6">
@@ -186,7 +241,7 @@
                                                 <i class="fas fa-map-marker-alt me-2"></i>Lieu de livraison
                                             </label>
                                             <input type="text" class="app-form-control @error('lieu_livraison') is-invalid @enderror" 
-                                                id="lieu_livraison" name="lieu_livraison" value="{{ old('lieu_livraison') }}" 
+                                                id="lieu_livraison" name="lieu_livraison" value="{{ old('lieu_livraison', $prefill['lieu_livraison'] ?? '') }}" 
                                                 placeholder="Adresse de livraison">
                                             @error('lieu_livraison')
                                                 <div class="invalid-feedback">{{ $message }}</div>
@@ -206,7 +261,7 @@
                                                 id="demande_approvisionnement_id" name="demande_approvisionnement_id">
                                                 <option value="">-- Sélectionner une demande --</option>
                                                 @foreach($demandesAppro as $demande)
-                                                    <option value="{{ $demande->id }}" {{ (string) old('demande_approvisionnement_id', request('demande_approvisionnement_id')) === (string) $demande->id ? 'selected' : '' }}>
+                                                    <option value="{{ $demande->id }}" @selected((string) old('demande_approvisionnement_id', $prefill['demande_approvisionnement_id'] ?? request('demande_approvisionnement_id')) === (string) $demande->id)>
                                                         {{ $demande->reference }} ({{ $demande->date_demande->format('d/m/Y') }})
                                                     </option>
                                                 @endforeach
@@ -226,7 +281,7 @@
                                                 id="demande_achat_id" name="demande_achat_id">
                                                 <option value="">-- Sélectionner une demande --</option>
                                                 @foreach($demandesAchat as $demande)
-                                                    <option value="{{ $demande->id }}" {{ old('demande_achat_id') == $demande->id ? 'selected' : '' }}>
+                                                    <option value="{{ $demande->id }}" @selected((string) old('demande_achat_id', $prefill['demande_achat_id'] ?? '') === (string) $demande->id)>
                                                         {{ $demande->reference }} ({{ $demande->date_demande->format('d/m/Y') }})
                                                     </option>
                                                 @endforeach
@@ -272,7 +327,8 @@
                                         <tr>
                                             <th style="width: 8%;">N° Ligne</th>
                                             <th style="width: 12%;">Ref article</th>
-                                            <th style="width: 20%;">Article <span class="text-danger">*</span></th>
+                                            <th style="width: 18%;">Article / Prestation</th>
+                                            <th style="width: 14%;">Désignation</th>
                                             <th style="width: 10%;">Quantité <span class="text-danger">*</span></th>
                                             <th style="width: 8%;">Unité</th>
                                             <th style="width: 10%;">Prix unitaire <span class="text-danger">*</span></th>
@@ -291,14 +347,17 @@
                                                 <span class="article-reference">-</span>
                                             </td>
                                             <td>
-                                                <select class="app-form-select article-select" name="article_id[]" required>
-                                                    <option value="">-- Sélectionner un article --</option>
+                                                <select class="app-form-select article-select" name="article_id[]" onchange="updateArticleInfo(this)">
+                                                    <option value="">— Prestation / hors stock —</option>
                                                     @foreach($articles as $article)
-                                                        <option value="{{ $article->id }}" data-reference="{{ $article->reference }}" data-unite="{{ $article->uniteMesure->ref ?? 'Unité' }}">
+                                                        <option value="{{ $article->id }}" data-reference="{{ $article->reference }}" data-unite="{{ $article->uniteMesure->ref ?? 'Unité' }}" data-designation="{{ $article->nom }}">
                                                             {{ $article->reference }} - {{ $article->nom }}
                                                         </option>
                                                     @endforeach
                                                 </select>
+                                            </td>
+                                            <td>
+                                                <input type="text" class="app-form-control designation" name="designation[]" placeholder="Ex. Transport voyages…">
                                             </td>
                                             <td>
                                                 <input type="number" class="app-form-control quantite" name="quantite[]" 
@@ -330,31 +389,31 @@
                                     </tbody>
                                     <tfoot>
                                         <tr class="table-active">
-                                            <td colspan="7" class="text-end app-fw-bold">
+                                            <td colspan="8" class="text-end app-fw-bold">
                                                 <i class="fas fa-calculator me-2"></i>Montant total HT :
                                             </td>
                                             <td colspan="3" class="app-fw-bold text-success h5" id="montant_total_ht">0.00</td>
                                         </tr>
                                         <tr class="table-active">
-                                            <td colspan="7" class="text-end app-fw-bold">
+                                            <td colspan="8" class="text-end app-fw-bold">
                                                 Remise :
                                             </td>
                                             <td colspan="3" class="app-fw-bold text-warning h5" id="remise_totale">0.00</td>
                                         </tr>
                                         <tr class="table-active">
-                                            <td colspan="7" class="text-end app-fw-bold">
+                                            <td colspan="8" class="text-end app-fw-bold">
                                                 Montant net HT :
                                             </td>
                                             <td colspan="3" class="app-fw-bold text-info h5" id="montant_net_ht">0.00</td>
                                         </tr>
                                         <tr class="table-active">
-                                            <td colspan="7" class="text-end app-fw-bold">
-                                                TVA (18%) :
+                                            <td colspan="8" class="text-end app-fw-bold">
+                                                <span id="tva_libelle">TVA :</span>
                                             </td>
                                             <td colspan="3" class="app-fw-bold text-secondary h5" id="tva_montant">0.00</td>
                                         </tr>
                                         <tr class="table-active">
-                                            <td colspan="7" class="text-end app-fw-bold">
+                                            <td colspan="8" class="text-end app-fw-bold">
                                                 <i class="fas fa-money-bill-wave me-2"></i>Total TTC :
                                             </td>
                                             <td colspan="3" class="app-fw-bold text-success h5" id="total_ttc">0.00</td>
@@ -389,14 +448,17 @@
             <span class="article-reference">-</span>
         </td>
         <td>
-            <select class="app-form-select article-select" name="article_id[]" required>
-                <option value="">-- Sélectionner un article --</option>
+            <select class="app-form-select article-select" name="article_id[]" onchange="updateArticleInfo(this)">
+                <option value="">— Prestation / hors stock —</option>
                 @foreach($articles as $article)
-                    <option value="{{ $article->id }}" data-reference="{{ $article->reference }}" data-unite="{{ $article->uniteMesure->ref ?? 'Unité' }}">
+                    <option value="{{ $article->id }}" data-reference="{{ $article->reference }}" data-unite="{{ $article->uniteMesure->ref ?? 'Unité' }}" data-designation="{{ $article->nom }}">
                         {{ $article->reference }} - {{ $article->nom }}
                     </option>
                 @endforeach
             </select>
+        </td>
+        <td>
+            <input type="text" class="app-form-control designation" name="designation[]" placeholder="Ex. Transport voyages…">
         </td>
         <td>
             <input type="number" class="app-form-control quantite" name="quantite[]" 
@@ -430,6 +492,25 @@
 @push('scripts')
 <script>
 const FOURNISSEURS_PAIEMENT_BC = @json($fournisseursPaiementMap);
+const tauxTvaParFournisseur = @json($tauxTvaParFournisseur ?? []);
+
+function tauxTvaCourant() {
+    const sel = document.getElementById('fournisseur_id');
+    const opt = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
+    if (opt && opt.value && opt.dataset.tauxTva !== undefined) {
+        const depuisOption = parseFloat(opt.dataset.tauxTva);
+        return isNaN(depuisOption) ? 0 : depuisOption;
+    }
+    const id = sel ? String(sel.value || '') : '';
+    const taux = parseFloat(tauxTvaParFournisseur[id]);
+    return isNaN(taux) ? 0 : taux;
+}
+
+function libelleTva(taux) {
+    if (!taux) return 'TVA :';
+    const affiche = String(Math.round(taux * 100) / 100).replace(/\.0$/, '');
+    return 'TVA (' + affiche + '%) :';
+}
 
 function fixerModeReglementSelect(select, valeurBrute) {
     if (!select || valeurBrute == null || String(valeurBrute).trim() === '') return;
@@ -501,16 +582,23 @@ function parseNombreBrut(inputEl) {
 function updateArticleInfo(selectElement) {
     const row = selectElement.closest('tr');
     const selectedOption = selectElement.options[selectElement.selectedIndex];
+    const designationEl = row.querySelector('.designation');
     
     if (selectedOption.value) {
-        const reference = selectedOption.getAttribute('data-reference');
-        const unite = selectedOption.getAttribute('data-unite');
-        
-        row.querySelector('.article-reference').textContent = reference || '-';
-        row.querySelector('.article-unite').textContent = unite || '-';
+        row.querySelector('.article-reference').textContent = selectedOption.getAttribute('data-reference') || '-';
+        row.querySelector('.article-unite').textContent = selectedOption.getAttribute('data-unite') || '-';
+        if (designationEl) {
+            designationEl.value = selectedOption.getAttribute('data-designation') || '';
+            designationEl.readOnly = true;
+        }
     } else {
-        row.querySelector('.article-reference').textContent = '-';
-        row.querySelector('.article-unite').textContent = '-';
+        row.querySelector('.article-reference').textContent = 'Prest.';
+        row.querySelector('.article-unite').textContent = 'Forfait';
+        if (designationEl) {
+            designationEl.value = '';
+            designationEl.readOnly = false;
+            designationEl.placeholder = 'Ex. Transport voyages de gravier';
+        }
     }
     calculerLigneTotal(row);
 }
@@ -570,7 +658,8 @@ function calculerMontantTotal() {
     });
     
     const montantNetHT = montantTotalHT;
-    const tvaMontant = montantNetHT * 0.18; // TVA 18%
+    const taux = typeof tauxTvaCourant === 'function' ? tauxTvaCourant() : 0;
+    const tvaMontant = montantNetHT * taux / 100;
     const totalTTC = montantNetHT + tvaMontant;
     
     // Mise à jour des affichages
@@ -581,6 +670,8 @@ function calculerMontantTotal() {
     setFooter('montant_total_ht', montantTotalHT.toFixed(2) + ' FCFA');
     setFooter('remise_totale', remiseTotale.toFixed(2) + ' FCFA');
     setFooter('montant_net_ht', montantNetHT.toFixed(2) + ' FCFA');
+    const libelle = document.getElementById('tva_libelle');
+    if (libelle && typeof libelleTva === 'function') libelle.textContent = libelleTva(taux);
     setFooter('tva_montant', tvaMontant.toFixed(2) + ' FCFA');
     setFooter('total_ttc', totalTTC.toFixed(2) + ' FCFA');
 }
@@ -633,8 +724,19 @@ function remplirLignesDepuisPayload(rows) {
         const template = document.getElementById('article-row-template');
         const clone = template.content.cloneNode(true);
         const select = clone.querySelector('.article-select');
-        select.value = item.article_id;
+        if (item.article_id) {
+            select.value = item.article_id;
+        } else {
+            select.value = '';
+        }
         updateArticleInfo(select);
+        const des = clone.querySelector('.designation');
+        if (des && item.designation) {
+            des.value = item.designation;
+            if (!item.article_id) des.readOnly = false;
+        }
+        const unite = clone.querySelector('.article-unite');
+        if (unite && item.unite) unite.textContent = item.unite;
         clone.querySelector('.quantite').value = item.quantite != null ? item.quantite : 1;
         clone.querySelector('.prix_unitaire').value = item.prix_unitaire != null ? item.prix_unitaire : 0;
         clone.querySelector('.remise').value = item.remise != null ? item.remise : 0;
@@ -720,44 +822,81 @@ function chargerArticlesDemandeAppro(demandeId) {
         .catch(error => console.error('Erreur:', error));
 }
 
+function toggleProjetAutreBc() {
+    const sel = document.getElementById('projet_id');
+    const wrap = document.getElementById('projet_autre_wrap');
+    const input = document.getElementById('projet_autre');
+    const autre = sel && sel.value === 'autre';
+    if (wrap) wrap.style.display = autre ? '' : 'none';
+    if (input) {
+        input.required = !!autre;
+        if (!autre) input.value = '';
+    }
+}
+
+function appliquerProjetDepuisDa(data) {
+    const projetSelect = document.getElementById('projet_id');
+    const projetAutre = document.getElementById('projet_autre');
+    const objetInput = document.getElementById('objet_demande');
+    const dapSelect = document.getElementById('demande_approvisionnement_id');
+
+    if (dapSelect && data.demande_approvisionnement_id) {
+        dapSelect.value = String(data.demande_approvisionnement_id);
+    }
+    if (objetInput && data.objet_demande && !objetInput.value) {
+        objetInput.value = data.objet_demande;
+    }
+    if (!projetSelect) return;
+
+    if (data.projet_id) {
+        projetSelect.value = String(data.projet_id);
+        if (projetAutre) projetAutre.value = '';
+    } else if (data.projet_autre) {
+        projetSelect.value = 'autre';
+        if (projetAutre) projetAutre.value = data.projet_autre;
+    }
+    toggleProjetAutreBc();
+}
+
 // Charger les articles d'une demande d'achat
 function chargerArticlesDemandeAchat(demandeId) {
     if (!demandeId) return;
-    
+
     fetch(`/demandes-achat/${demandeId}/articles`)
         .then(response => response.json())
         .then(data => {
-            if (data.length > 0) {
-                // Vider le tableau
-                document.querySelector('#articles_table tbody').innerHTML = '';
-                
-                // Ajouter les articles
-                data.forEach(item => {
-                    const template = document.getElementById('article-row-template');
-                    const clone = template.content.cloneNode(true);
-                    
-                    // Sélectionner l'article
-                    const select = clone.querySelector('.article-select');
-                    select.value = item.article_id;
-                    
-                    // Mettre à jour les informations de l'article
-                    updateArticleInfo(select);
-                    
-                    // Remplir les champs
-                    clone.querySelector('.quantite').value = item.quantite;
-                    clone.querySelector('.prix_unitaire').value = item.prix_estime || 0;
-                    clone.querySelector('.remise').value = 0;
-                    clone.querySelector('input[name="commentaire[]"]').value = item.commentaire || '';
-                    
-                    document.querySelector('#articles_table tbody').appendChild(clone);
-                });
-                
-                // Mettre à jour la numérotation et calculer les totaux
-                updateLineNumbers();
-                document.querySelectorAll('#articles_table tbody tr').forEach(row => {
-                    calculerLigneTotal(row);
-                });
+            const items = Array.isArray(data) ? data : (data.articles || []);
+            if (!Array.isArray(data)) {
+                appliquerProjetDepuisDa(data);
             }
+
+            if (items.length === 0) return;
+
+            document.querySelector('#articles_table tbody').innerHTML = '';
+
+            items.forEach(item => {
+                const template = document.getElementById('article-row-template');
+                const clone = template.content.cloneNode(true);
+
+                const select = clone.querySelector('.article-select');
+                if (item.article_id) {
+                    select.value = item.article_id;
+                    updateArticleInfo(select);
+                }
+
+                clone.querySelector('.quantite').value = item.quantite;
+                clone.querySelector('.prix_unitaire').value = item.prix_estime || 0;
+                clone.querySelector('.remise').value = 0;
+                const commentaire = clone.querySelector('input[name="commentaire[]"]');
+                if (commentaire) commentaire.value = item.commentaire || '';
+
+                document.querySelector('#articles_table tbody').appendChild(clone);
+            });
+
+            updateLineNumbers();
+            document.querySelectorAll('#articles_table tbody tr').forEach(row => {
+                calculerLigneTotal(row);
+            });
         })
         .catch(error => console.error('Erreur:', error));
 }
@@ -777,8 +916,7 @@ function appliquerDonneesDemandeCotation(data) {
 
     if (demandeAchatSelect) {
         demandeAchatSelect.value = aDa ? String(data.demande_achat_id) : '';
-        demandeAchatSelect.disabled = !!aDa;
-        demandeAchatSelect.style.opacity = aDa ? '0.6' : '1';
+        verrouillerSelectPoste(demandeAchatSelect, !!aDa);
     }
 
     if (demandeApproSelect) {
@@ -787,20 +925,31 @@ function appliquerDonneesDemandeCotation(data) {
         } else {
             demandeApproSelect.value = '';
         }
-        demandeApproSelect.disabled = !!aDa;
-        demandeApproSelect.style.opacity = aDa ? '0.6' : '1';
+        verrouillerSelectPoste(demandeApproSelect, !!aDa);
     }
 
     if (projetSelect) {
         if (data.projet_id != null && String(data.projet_id) !== '') {
             projetSelect.value = String(data.projet_id);
+            const pa = document.getElementById('projet_autre');
+            if (pa) pa.value = '';
+        } else if (data.projet_autre) {
+            projetSelect.value = 'autre';
+            const pa = document.getElementById('projet_autre');
+            if (pa) pa.value = String(data.projet_autre);
         } else {
             projetSelect.value = '';
         }
+        toggleProjetAutreBc();
     }
 
     if (lieuLivraison) {
         lieuLivraison.value = data.lieu_livraison != null ? String(data.lieu_livraison) : '';
+    }
+
+    const objetInput = document.getElementById('objet_demande');
+    if (objetInput && data.objet_demande) {
+        objetInput.value = String(data.objet_demande);
     }
 
     const fid = data.fournisseur_id != null ? data.fournisseur_id : (data.fournisseur && data.fournisseur.id);
@@ -812,11 +961,36 @@ function appliquerDonneesDemandeCotation(data) {
     if (data.lignes_articles && data.lignes_articles.length) {
         remplirLignesDepuisPayload(data.lignes_articles);
     }
+    calculerMontantTotal();
+}
+
+function verrouillerSelectPoste(select, verrouille) {
+    if (!select) return;
+    const hiddenId = select.id + '_poste';
+    let hidden = document.getElementById(hiddenId);
+    if (verrouille && select.value) {
+        select.disabled = true;
+        select.style.opacity = '0.6';
+        if (!hidden) {
+            hidden = document.createElement('input');
+            hidden.type = 'hidden';
+            hidden.id = hiddenId;
+            hidden.name = select.getAttribute('name');
+            select.parentNode.appendChild(hidden);
+        }
+        hidden.value = select.value;
+    } else {
+        select.disabled = false;
+        select.style.opacity = '1';
+        if (hidden) hidden.remove();
+    }
 }
 
 function chargerInfosDemandeCotation(cotationId) {
     if (!cotationId) return;
-    fetch(`/bon-commandes/demande-achat/${cotationId}`)
+    const portee = document.getElementById('portee_lignes');
+    const qs = portee && portee.value ? ('?portee=' + encodeURIComponent(portee.value)) : '';
+    fetch(`/bon-commandes/demande-achat/${cotationId}${qs}`)
         .then(response => response.json())
         .then(data => {
             appliquerDonneesDemandeCotation(data);
@@ -856,21 +1030,22 @@ document.addEventListener('DOMContentLoaded', function() {
             if (this.value) {
                 appliquerPaiementFournisseurParId(this.value, null);
             }
+            calculerMontantTotal();
         });
     }
 
+    const lignesPrefillDepense = @json($prefill['lignes'] ?? []);
+
     if (demandeCotationSelect && demandeCotationSelect.value) {
         chargerInfosDemandeCotation(demandeCotationSelect.value);
-        if (demandeAchatSelect) {
-            demandeAchatSelect.disabled = true;
-            demandeAchatSelect.style.opacity = '0.6';
-        }
-        if (demandeApproSelect) {
-            demandeApproSelect.disabled = true;
-            demandeApproSelect.style.opacity = '0.6';
-        }
+    } else if (demandeAchatSelect && demandeAchatSelect.value) {
+        chargerArticlesDemandeAchat(demandeAchatSelect.value);
+    } else if (lignesPrefillDepense.length) {
+        remplirLignesDepuisPayload(lignesPrefillDepense);
     }
-    
+
+    toggleProjetAutreBc();
+
     // Calculer les totaux initiaux seulement s'il y a des lignes
     const existingRows = document.querySelectorAll('#articles_table tbody tr');
     if (existingRows.length > 0) {
@@ -881,6 +1056,8 @@ document.addEventListener('DOMContentLoaded', function() {
     
     if (demandeCotationSelect) {
         demandeCotationSelect.addEventListener('change', function() {
+            const porteeChamp = document.getElementById('portee_lignes');
+            if (porteeChamp) porteeChamp.value = 'complet';
             if (this.value) {
                 chargerInfosDemandeCotation(this.value);
             } else {
@@ -891,8 +1068,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 const lieu = document.getElementById('lieu_livraison');
                 const mode = document.getElementById('mode_reglement');
                 const delai = document.getElementById('delai_reglement');
-                if (da) { da.value = ''; da.disabled = false; da.style.opacity = '1'; }
-                if (dap) { dap.value = ''; dap.disabled = false; dap.style.opacity = '1'; }
+                if (da) { da.value = ''; verrouillerSelectPoste(da, false); }
+                if (dap) { dap.value = ''; verrouillerSelectPoste(dap, false); }
                 if (pr) pr.value = '';
                 if (fr) fr.value = '';
                 if (lieu) lieu.value = '';

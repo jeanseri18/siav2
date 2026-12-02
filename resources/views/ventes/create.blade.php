@@ -1,12 +1,12 @@
 {{-- Page Create - Nouvelle Vente --}}
 @extends('layouts.app')
 
-@section('title', 'Nouvelle Vente')
-@section('page-title', 'Nouvelle Vente')
+@section('title', isset($vente) ? 'Modifier la vente' : 'Nouvelle Vente')
+@section('page-title', isset($vente) ? 'Modifier la vente' : 'Nouvelle Vente')
 
 @section('breadcrumb')
 <li class="breadcrumb-item"><a href="{{ route('ventes.index') }}">Ventes</a></li>
-<li class="breadcrumb-item active">Nouvelle Vente</li>
+<li class="breadcrumb-item active">{{ isset($vente) ? 'Modifier' : 'Nouvelle Vente' }}</li>
 @endsection
 
 @section('content')
@@ -17,13 +17,16 @@
             <div class="app-card app-hover-shadow">
                 <div class="app-card-header">
                     <h2 class="app-card-title">
-                        <i class="fas fa-shopping-cart me-2"></i>Nouvelle Vente
+                        <i class="fas fa-shopping-cart me-2"></i>{{ isset($vente) ? 'Modifier la vente #'.str_pad($vente->id, 4, '0', STR_PAD_LEFT) : 'Nouvelle Vente' }}
                     </h2>
                 </div>
                 
                 <div class="app-card-body">
-                    <form action="{{ route('ventes.store') }}" method="POST" id="venteForm" class="app-form">
+                    <form action="{{ isset($vente) ? route('ventes.update', $vente) : route('ventes.store') }}" method="POST" id="venteForm" class="app-form">
                         @csrf
+                        @if(isset($vente))
+                            @method('PUT')
+                        @endif
                         
                         <!-- Sélection du client -->
                         <div class="app-form-group">
@@ -33,7 +36,7 @@
                             <select name="client_id" id="client_id" class="app-form-select @error('client_id') is-invalid @enderror" required>
                                 <option value="">Sélectionner un client</option>
                                 @foreach($clients as $client)
-                                    <option value="{{ $client->id }}" {{ old('client_id') == $client->id ? 'selected' : '' }}>
+                                    <option value="{{ $client->id }}" {{ old('client_id', $vente->client_id ?? null) == $client->id ? 'selected' : '' }}>
                                         {{ $client->nom ?? $client->nom_raison_sociale }}
                                     </option>
                                 @endforeach
@@ -48,7 +51,7 @@
                             <div class="col-md-4">
                                 <div class="app-form-group">
                                     <label for="numero_client" class="app-form-label">Numéro Client *</label>
-                                    <input type="text" name="numero_client" id="numero_client" class="app-form-control @error('numero_client') is-invalid @enderror" value="{{ old('numero_client') }}" required>
+                                    <input type="text" name="numero_client" id="numero_client" class="app-form-control @error('numero_client') is-invalid @enderror" value="{{ old('numero_client', $vente->numero_client ?? '') }}" required>
                                     @error('numero_client')
                                         <div class="invalid-feedback">{{ $message }}</div>
                                     @enderror
@@ -57,7 +60,7 @@
                             <div class="col-md-4">
                                 <div class="app-form-group">
                                     <label for="nom_client" class="app-form-label">Nom Client *</label>
-                                    <input type="text" name="nom_client" id="nom_client" class="app-form-control @error('nom_client') is-invalid @enderror" value="{{ old('nom_client') }}" required>
+                                    <input type="text" name="nom_client" id="nom_client" class="app-form-control @error('nom_client') is-invalid @enderror" value="{{ old('nom_client', $vente->nom_client ?? '') }}" required>
                                     @error('nom_client')
                                         <div class="invalid-feedback">{{ $message }}</div>
                                     @enderror
@@ -66,7 +69,7 @@
                             <div class="col-md-4">
                                 <div class="app-form-group">
                                     <label for="commentaire" class="app-form-label">Commentaire</label>
-                                    <textarea name="commentaire" id="commentaire" class="app-form-control @error('commentaire') is-invalid @enderror" rows="1">{{ old('commentaire') }}</textarea>
+                                    <textarea name="commentaire" id="commentaire" class="app-form-control @error('commentaire') is-invalid @enderror" rows="1">{{ old('commentaire', $vente->commentaire ?? '') }}</textarea>
                                     @error('commentaire')
                                         <div class="invalid-feedback">{{ $message }}</div>
                                     @enderror
@@ -86,6 +89,15 @@
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
                             <div class="app-form-text">Sélectionnez un client d'abord pour voir ses devis disponibles</div>
+                        </div>
+
+                        <div class="app-form-group mb-4">
+                            <label for="description" class="app-form-label">Description</label>
+                            <textarea name="description" id="description" class="app-form-control @error('description') is-invalid @enderror" rows="3" placeholder="Saisir la description du document de vente">{{ old('description', $vente->description ?? '') }}</textarea>
+                            <div class="app-form-text">Sans devis, saisissez la description ici. Si un devis est choisi, sa description est reprise et reste modifiable.</div>
+                            @error('description')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
                         </div>
 
                         <!-- Section Articles -->
@@ -166,7 +178,7 @@
                                 <i class="fas fa-arrow-left me-2"></i>Retour
                             </a>
                             <button type="submit" class="app-btn app-btn-primary">
-                                <i class="fas fa-check me-2"></i>Valider la vente
+                                <i class="fas fa-check me-2"></i>{{ isset($vente) ? 'Enregistrer les modifications' : 'Enregistrer la vente' }}
                             </button>
                         </div>
                     </form>
@@ -181,12 +193,68 @@
     let articles = @json($articles);
     let devis = @json($devis);
     let clients = @json($clients);
+    let designationsPrestations = @json($designationsPrestations ?? []);
     let articlesContainer = document.getElementById("articles-container");
     let noArticlesMessage = document.getElementById("no-articles-message");
     let articleIndex = 0;
     let prestationsContainer = document.getElementById("prestations-container");
     let noPrestationsMessage = document.getElementById("no-prestations-message");
     let prestationIndex = 0;
+
+    function echapperHtml(valeur) {
+        return String(valeur ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function activerRechercheDesignation(select, options) {
+        if (!window.jQuery || !jQuery.fn.select2 || !select) {
+            return;
+        }
+        const $select = jQuery(select);
+        if ($select.data('select2')) {
+            return;
+        }
+        $select.select2(Object.assign({
+            width: '100%',
+            dropdownAutoWidth: true,
+            dropdownParent: jQuery(document.body),
+            placeholder: 'Saisir la désignation…',
+            allowClear: true,
+            language: {
+                noResults: function () { return 'Aucune désignation correspondante'; },
+                searching: function () { return 'Recherche…'; }
+            }
+        }, options || {}));
+        $select.on('select2:select select2:clear', function () {
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    }
+
+    document.getElementById('venteForm').addEventListener('submit', function (event) {
+        const selects = this.querySelectorAll('select.article-select, select.prestation-nom');
+        for (const select of selects) {
+            if (!select.value) {
+                event.preventDefault();
+                if (window.jQuery && jQuery(select).data('select2')) {
+                    jQuery(select).select2('open');
+                }
+                return;
+            }
+        }
+    });
+
+    function retirerRechercheDesignation(select) {
+        if (!window.jQuery || !select) {
+            return;
+        }
+        const $select = jQuery(select);
+        if ($select.data('select2')) {
+            $select.select2('destroy');
+        }
+    }
 
     // Gestion de la sélection du client pour charger les devis et remplir les infos
     document.getElementById('client_id').addEventListener('change', function() {
@@ -231,6 +299,10 @@
         
         if (selectedOption.value && selectedOption.dataset.devis) {
             const devisData = JSON.parse(selectedOption.dataset.devis);
+            const descriptionInput = document.getElementById('description');
+            if (descriptionInput && devisData.description) {
+                descriptionInput.value = devisData.description;
+            }
             
             // Vider les articles actuels
             clearArticles();
@@ -311,8 +383,8 @@
         articleIndex++;
     }
 
-    document.getElementById("add-article-btn").addEventListener("click", function () {
-        // Masquer le message "aucun article"
+    function ajouterLigneArticle(donnees) {
+        donnees = donnees || {};
         noArticlesMessage.style.display = 'none';
         
         let div = document.createElement("div");
@@ -323,10 +395,10 @@
                     <div class="col-md-3">
                         <div class="app-form-group">
                             <label class="app-form-label">
-                                <i class="fas fa-box me-2"></i>Article
+                                <i class="fas fa-box me-2"></i>Désignation
                             </label>
-                            <select name="articles[${articleIndex}][id]" class="app-form-select article-select" required>
-                                <option value="">-- Sélectionner un article --</option>
+                            <select name="articles[${articleIndex}][id]" class="app-form-select article-select">
+                                <option value=""></option>
                                 ${articles.map(article => `<option value="${article.id}" data-price="${article.cout_moyen_pondere || article.prix_unitaire}" data-unite="${article.unite_mesure?.ref || 'Unité'}">${article.nom}</option>`).join('')}
                             </select>
                         </div>
@@ -378,6 +450,7 @@
 
         // Ajouter l'événement de suppression
         div.querySelector(".remove-article").addEventListener("click", function () {
+            retirerRechercheDesignation(select);
             div.remove();
             updateTotal();
             
@@ -396,7 +469,7 @@
 
         function updateSubtotal() {
             let selectedOption = select.options[select.selectedIndex];
-            let unite = selectedOption.dataset.unite || '-';
+            let unite = (selectedOption && selectedOption.dataset && selectedOption.dataset.unite) || '-';
             let price = parseFloat(priceInput.value) || 0;
             let quantity = parseInt(quantityInput.value) || 1;
             let subtotal = price * quantity;
@@ -408,7 +481,7 @@
 
         function fillDefaultPrice() {
             let selectedOption = select.options[select.selectedIndex];
-            let defaultPrice = parseFloat(selectedOption.dataset.price || 0);
+            let defaultPrice = parseFloat((selectedOption && selectedOption.dataset && selectedOption.dataset.price) || 0);
             if (defaultPrice > 0 && !priceInput.value) {
                 priceInput.value = defaultPrice;
                 updateSubtotal();
@@ -419,13 +492,38 @@
             fillDefaultPrice();
             updateSubtotal();
         });
+        if (donnees.quantite) {
+            quantityInput.value = donnees.quantite;
+        }
+        if (donnees.prix_unitaire !== undefined && donnees.prix_unitaire !== null && donnees.prix_unitaire !== '') {
+            priceInput.value = donnees.prix_unitaire;
+        }
+        if (donnees.id) {
+            const valeur = String(donnees.id);
+            if (!select.querySelector('option[value="' + valeur + '"]')) {
+                const option = document.createElement('option');
+                option.value = valeur;
+                option.textContent = donnees.nom || ('Article #' + valeur);
+                select.appendChild(option);
+            }
+            select.value = valeur;
+        }
+        activerRechercheDesignation(select);
+        if (donnees.id && window.jQuery && jQuery(select).data('select2')) {
+            jQuery(select).val(String(donnees.id)).trigger('change.select2');
+        }
+        updateSubtotal();
         quantityInput.addEventListener("input", updateSubtotal);
         priceInput.addEventListener("input", updateSubtotal);
+    }
+
+    document.getElementById("add-article-btn").addEventListener("click", function () {
+        ajouterLigneArticle();
     });
 
     // Gestion des prestations
-    document.getElementById("add-prestation-btn").addEventListener("click", function () {
-        // Masquer le message "aucune prestation"
+    function ajouterLignePrestation(donnees) {
+        donnees = donnees || {};
         noPrestationsMessage.style.display = 'none';
         
         let div = document.createElement("div");
@@ -437,9 +535,15 @@
                     <div class="col-md-6">
                         <div class="app-form-group">
                             <label class="app-form-label">
-                                <i class="fas fa-tools me-2"></i>Nom de la prestation
+                                <i class="fas fa-tools me-2"></i>Désignation
                             </label>
-                            <input type="text" name="prestations[${prestationIndex}][nom]" class="app-form-control" placeholder="Nom de la prestation" required>
+                            <select name="prestations[${prestationIndex}][nom]" class="app-form-select prestation-nom">
+                                <option value=""></option>
+                                ${designationsPrestations.map(function (nom) {
+                                    const safe = echapperHtml(nom);
+                                    return `<option value="${safe}">${safe}</option>`;
+                                }).join('')}
+                            </select>
                         </div>
                     </div>
                     <div class="col-md-2">
@@ -476,7 +580,11 @@
         updateTotal();
 
         // Ajouter l'événement de suppression
+        const nomPrestation = div.querySelector(".prestation-nom");
+        activerRechercheDesignation(nomPrestation, { tags: true });
+
         div.querySelector(".remove-prestation").addEventListener("click", function () {
+            retirerRechercheDesignation(nomPrestation);
             div.remove();
             updateTotal();
             
@@ -490,8 +598,32 @@
         let quantityInput = div.querySelector(".prestation-quantity");
         let montantInput = div.querySelector(".prestation-montant");
 
+        if (donnees.quantite) {
+            quantityInput.value = donnees.quantite;
+        }
+        if (donnees.montant !== undefined && donnees.montant !== null && donnees.montant !== '') {
+            montantInput.value = donnees.montant;
+        }
+        if (donnees.nom) {
+            const existe = Array.from(nomPrestation.options).some(function (option) {
+                return option.value === donnees.nom;
+            });
+            if (!existe) {
+                const option = new Option(donnees.nom, donnees.nom, true, true);
+                nomPrestation.add(option);
+            }
+            nomPrestation.value = donnees.nom;
+            if (window.jQuery && jQuery(nomPrestation).data('select2')) {
+                jQuery(nomPrestation).val(donnees.nom).trigger('change.select2');
+            }
+        }
         quantityInput.addEventListener("input", updateTotal);
         montantInput.addEventListener("input", updateTotal);
+        updateTotal();
+    }
+
+    document.getElementById("add-prestation-btn").addEventListener("click", function () {
+        ajouterLignePrestation();
     });
 
     function updateTotal() {
@@ -538,6 +670,11 @@
         document.getElementById("total-tva").textContent = tva.toLocaleString();
         document.getElementById("total-ttc").textContent = totalTTC.toLocaleString();
     }
+
+    const lignesVente = @json(old('articles', $lignesVente ?? []));
+    const prestationsVente = @json(old('prestations', $prestationsVente ?? []));
+    lignesVente.forEach(function (ligne) { ajouterLigneArticle(ligne); });
+    prestationsVente.forEach(function (ligne) { ajouterLignePrestation(ligne); });
 </script>
 @endpush
 @endsection

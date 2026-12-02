@@ -53,7 +53,15 @@
                                 <i class="fas fa-building me-2"></i>Nom de l'entreprise
                             </label>
                             <input type="text" class="app-form-control" name="nom_entreprise" value="{{ $configGlobal->nom_entreprise }}">
-                            <div class="app-form-text">Nom officiel de l'entreprise</div>
+                            <div class="app-form-text">Nom commercial (ex. SIA-Sarl)</div>
+                        </div>
+
+                        <div class="app-form-group">
+                            <label for="raison_sociale" class="app-form-label">
+                                <i class="fas fa-file-signature me-2"></i>Raison sociale
+                            </label>
+                            <input type="text" class="app-form-control" name="raison_sociale" value="{{ $configGlobal->raison_sociale }}">
+                            <div class="app-form-text">Nom légal complet (ex. SOCIETE D'INGENIERIE EN AFRIQUE)</div>
                         </div>
                         
                         <div class="app-form-group">
@@ -128,7 +136,7 @@
                             name="logo"
                             id="logo"
                             label="Logo"
-                            :current-url="$configGlobal->logo ? asset('storage/' . $configGlobal->logo) : null"
+                            :current-url="\App\Support\PdfBranding::logoPublicUrl($configGlobal->logo)"
                             help="Logo qui apparaîtra sur les documents (PNG ou JPG recommandé). Glissez-déposez ou cliquez."
                         />
                         

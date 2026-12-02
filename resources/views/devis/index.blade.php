@@ -16,10 +16,14 @@
                 <i class="fas fa-file-invoice me-2"></i>Liste des Devis
             </h2>
             <div class="app-card-actions">
+                @if(auth()->user()->hasPermission('devis.export.pdf'))
                 <x-export-pdf-button :route="route('devis.export.pdf')" />
+                @endif
+                @if(auth()->user()->hasPermission('devis.create'))
                 <a href="{{ route('devis.create') }}" class="app-btn app-btn-primary app-btn-icon">
                     <i class="fas fa-plus"></i> Nouveau Devis
                 </a>
+                @endif
             </div>
         </div>
 
@@ -38,11 +42,17 @@
         @endif
 
         <div class="app-card-body app-table-responsive">
+            @include('partials.stock-statut-tabs', [
+                'ongletCourant' => $onglet ?? 'en_cours',
+                'routeName' => 'devis.index',
+                'counts' => $counts ?? [],
+            ])
             <table id="Table" class="app-table display">
                 <thead>
                     <tr>
                         <th>Référence</th>
                         <th>Client</th>
+                        <th>Description</th>
                         <th>Date</th>
                         <th>Créé par</th>
                         <th>Total HT</th>
@@ -69,15 +79,20 @@
                                 <span>{{ $devisItem->client->nom ?? $devisItem->client->nom_raison_sociale ?? 'N/A' }}</span>
                             </div>
                         </td>
+                        <td>{{ $devisItem->description ?: '—' }}</td>
                         <td>{{ $devisItem->created_at->format('d/m/Y') }}</td>
                         <td>{{ $devisItem->user ? $devisItem->user->name : 'Utilisateur inconnu' }}</td>
                         <td>{{ number_format($devisItem->total_ht, 0, ',', ' ') }} FCFA</td>
                         <td>{{ number_format($devisItem->calculerTVA(), 0, ',', ' ') }} FCFA</td>
                         <td><strong>{{ number_format($devisItem->calculerTotalTTC(), 0, ',', ' ') }} FCFA</strong></td>
                         <td>
-                            <span class="app-badge app-badge-{{ $devisItem->statut == 'Validé' ? 'success' : ($devisItem->statut == 'En attente' ? 'warning' : 'secondary') }} app-badge-pill">
-                                <i class="fas fa-{{ $devisItem->statut == 'Validé' ? 'check' : ($devisItem->statut == 'En attente' ? 'clock' : 'times') }} me-1"></i>
-                                {{ $devisItem->statut }}
+                            @php
+                                $devisTermine = in_array($devisItem->statut, ['Approuvé', 'Validé'], true);
+                                $devisRefuse = $devisItem->statut === 'Rejeté';
+                            @endphp
+                            <span class="app-badge app-badge-{{ $devisTermine ? 'success' : ($devisRefuse ? 'danger' : 'warning') }} app-badge-pill">
+                                <i class="fas fa-{{ $devisTermine ? 'check' : ($devisRefuse ? 'times' : 'clock') }} me-1"></i>
+                                {{ $devisTermine ? 'Terminé' : ($devisRefuse ? 'Refusé' : 'En cours') }}
                             </span>
                         </td>
                         <td>
@@ -97,25 +112,32 @@
                                     Actions
                                 </button>
                                 <ul class="dropdown-menu">
+                                    @if(auth()->user()->hasPermission('devis.show'))
                                     <li>
                                         <a class="dropdown-item" href="{{ route('devis.show', $devisItem->id) }}">
                                             <i class="fas fa-eye me-2"></i>Voir les détails
                                         </a>
                                     </li>
+                                    @endif
+                                    @if(auth()->user()->hasPermission('devis.print'))
                                     <li>
                                         <button type="button" class="dropdown-item" onclick="printDevis({{ $devisItem->id }})">
                                             <i class="fas fa-print me-2"></i>Imprimer le devis
                                         </button>
                                     </li>
+                                    @endif
                                     @if(!$devisItem->utilise_pour_vente)
+                                    @if(auth()->user()->hasPermission('devis.edit'))
                                     <li>
                                         <a class="dropdown-item" href="{{ route('devis.edit', $devisItem->id) }}">
                                             <i class="fas fa-edit me-2"></i>Modifier
                                         </a>
                                     </li>
                                     @endif
+                                    @endif
                                     @if($devisItem->statut == 'En attente' && !$devisItem->utilise_pour_vente)
                                     <li><hr class="dropdown-divider"></li>
+                                    @if(auth()->user()->hasPermission('devis.approve'))
                                     <li>
                                         <form action="{{ route('devis.approve', $devisItem->id) }}" method="POST" style="display: inline;">
                                             @csrf
@@ -124,6 +146,8 @@
                                             </button>
                                         </form>
                                     </li>
+                                    @endif
+                                    @if(auth()->user()->hasPermission('devis.reject'))
                                     <li>
                                         <form action="{{ route('devis.reject', $devisItem->id) }}" method="POST" style="display: inline;">
                                             @csrf
@@ -133,8 +157,10 @@
                                         </form>
                                     </li>
                                     @endif
+                                    @endif
                                     @if(!$devisItem->utilise_pour_vente)
                                     <li><hr class="dropdown-divider"></li>
+                                    @if(auth()->user()->hasPermission('devis.destroy'))
                                     <li>
                                         <form action="{{ route('devis.destroy', $devisItem->id) }}" method="POST" class="delete-form">
                                             @csrf
@@ -144,6 +170,7 @@
                                             </button>
                                         </form>
                                     </li>
+                                    @endif
                                     @endif
                                 </ul>
                             </div>

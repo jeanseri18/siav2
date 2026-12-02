@@ -12,6 +12,12 @@
 @section('content')
 
 <div class="container app-fade-in">
+    @if(session('success'))
+        <div class="app-alert app-alert-success mb-3">{{ session('success') }}</div>
+    @endif
+    @if(session('error'))
+        <div class="app-alert app-alert-danger mb-3">{{ session('error') }}</div>
+    @endif
     <div class="row">
         <!-- Informations principales -->
         <div class="col-md-8">
@@ -34,6 +40,7 @@
                                     $statutIcon = 'clock';
                                     break;
                                 case 'Annulée':
+                                case 'Refusée':
                                     $statutClass = 'danger';
                                     $statutIcon = 'times-circle';
                                     break;
@@ -71,6 +78,14 @@
                             </div>
                         </div>
                     </div>
+                    @if(filled($vente->description))
+                    <div class="app-form-group mt-3">
+                        <label class="app-form-label">
+                            <i class="fas fa-align-left me-2"></i>Description
+                        </label>
+                        <div class="app-form-control bg-light">{{ $vente->description }}</div>
+                    </div>
+                    @endif
                 </div>
             </div>
 
@@ -230,8 +245,12 @@
                     </h3>
                 </div>
                 <div class="app-card-body app-d-grid app-gap-2">
-                    @if($vente->statut !== 'Payée')
-                    @if(auth()->user()->hasPermission('ventes.valider'))
+                    @if($vente->statut === 'En attente' && (auth()->user()->hasPermission('ventes.create') || auth()->user()->hasPermission('ventes.store')))
+                    <a href="{{ route('ventes.edit', $vente) }}" class="app-btn app-btn-warning w-100">
+                        <i class="fas fa-edit me-2"></i>Modifier la vente
+                    </a>
+                    @endif
+                    @if($vente->statut === 'En attente' && auth()->user()->hasPermission('ventes.valider'))
                     <form action="{{ route('ventes.updateStatus', $vente->id) }}" method="POST">
                         @csrf
                         @method('PATCH')
@@ -239,11 +258,17 @@
                             <i class="fas fa-check me-2"></i>Valider la vente
                         </button>
                     </form>
-                    @endif
-                    @else
-                    <button class="app-btn app-btn-secondary w-100" disabled>
-                        <i class="fas fa-check-circle me-2"></i>Vente déjà validée
-                    </button>
+                    <form action="{{ route('ventes.refuser', $vente->id) }}" method="POST">
+                        @csrf
+                        @method('PATCH')
+                        <button type="submit" class="app-btn app-btn-outline-danger w-100">
+                            <i class="fas fa-times me-2"></i>Refuser la vente
+                        </button>
+                    </form>
+                    @elseif($vente->statut === 'Payée')
+                    <a href="{{ route('ventes.facture-vente', $vente) }}" class="app-btn app-btn-primary w-100" target="_blank">
+                        <i class="fas fa-file-invoice-dollar me-2"></i>{{ $vente->facture_numero ? 'Facture '.$vente->facture_numero : 'Générer la facture de vente' }}
+                    </a>
                     @endif
                     
                     <a href="{{ route('ventes.facture', $vente) }}" class="app-btn app-btn-info w-100" target="_blank">

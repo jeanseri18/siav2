@@ -21,11 +21,30 @@
                    style="background: var(--primary-light); color: var(--white); width: 200px;">
                     <i class="fas fa-arrow-left me-2"></i>Retour à la liste
                 </a>
-                @if($demandeApprovisionnement->statut === 'approuvée')
+                @if($demandeApprovisionnement->statut === 'terminée' && auth()->user()->peutLancerDemandeAchat())
                     <a href="{{ route('demande-achats.create', ['demande_approvisionnement_id' => $demandeApprovisionnement->id]) }}" class="app-btn"
                        style="background: var(--primary-light); color: var(--white); width: 220px;">
                         <i class="fas fa-shopping-cart me-2"></i>Demande d'achat
                     </a>
+                @endif
+                @if($demandeApprovisionnement->statut === 'approuvée')
+                    @if(auth()->user()->peutValiderDemandeApprovisionnementDg())
+                    <form action="{{ route('demande-approvisionnements.valider-dg', $demandeApprovisionnement) }}" method="POST" style="display:inline;">
+                        @csrf
+                        <button type="submit" class="app-btn" style="background: var(--primary-light); color: var(--white); width: 220px;" onclick="return confirm('Valider cette approbation et passer la demande à Terminé ?')">
+                            <i class="fas fa-stamp me-2"></i>Valider (DG)
+                        </button>
+                    </form>
+                    @endif
+                    @if(auth()->user()->peutApprouverDemandeApprovisionnement())
+                    <form action="{{ route('demande-approvisionnements.reject', $demandeApprovisionnement) }}" method="POST" style="display:inline;" onsubmit="var m = prompt('Motif du refus'); if (!m) { return false; } this.motif_rejet.value = m; return true;">
+                        @csrf
+                        <input type="hidden" name="motif_rejet" value="">
+                        <button type="submit" class="app-btn" style="background: #dc3545; color: var(--white); width: 180px;">
+                            <i class="fas fa-times me-2"></i>Refuser
+                        </button>
+                    </form>
+                    @endif
                 @endif
                 <a href="javascript:window.print()" class="app-btn" 
                    style="background: var(--primary-light); color: var(--white); width: 200px;">
@@ -61,6 +80,10 @@
                                 <tr>
                                     <th>Date de la demande</th>
                                     <td>{{ $demandeApprovisionnement->date_demande->format('d/m/Y') }}</td>
+                                </tr>
+                                <tr>
+                                    <th>Objet de la demande</th>
+                                    <td>{{ $demandeApprovisionnement->objet_demande ?: '—' }}</td>
                                 </tr>
                                 <tr>
                                     <th>Projet</th>
@@ -164,9 +187,15 @@
                         <tbody>
                             @foreach($demandeApprovisionnement->lignes as $ligne)
                                 <tr>
-                                    <td>{{ $ligne->article->reference }}</td>
-                                    <td>{{ $ligne->article->nom }}</td>
-                                    <td>{{ $ligne->article->uniteMesure->ref ?? '' }}</td>
+                                    <td>
+                                        @if($ligne->article)
+                                            {{ $ligne->article->reference }}
+                                        @else
+                                            <span class="app-badge app-badge-secondary">Prestation</span>
+                                        @endif
+                                    </td>
+                                    <td>{{ $ligne->libelle_ligne }}</td>
+                                    <td>{{ $ligne->article?->uniteMesure?->ref ?? ($ligne->article_id ? '' : 'Forfait') }}</td>
                                     <td class="app-fw-bold">{{ trim($ligne->quantite_demandee) }} </td>
                                     @if($demandeApprovisionnement->statut == 'approuvée')
                                         <td class="app-fw-bold">{{ $ligne->quantite_approuvee }} </td>
@@ -195,7 +224,7 @@
                     </div>
                 </div>
                 
-                @if(in_array(Auth::user()->role, ['chef_projet', 'conducteur_travaux', 'chef_chantier', 'admin', 'dg']))
+                @if(auth()->user()->peutApprouverDemandeApprovisionnement())
                     <!-- Section d'approbation -->
                     <div class="app-card app-mt-4 no-print">
                         <div class="app-card-header">
@@ -223,16 +252,25 @@
                                         <tbody id="tbody-lignes-approbation">
                                             @foreach($demandeApprovisionnement->lignes as $ligne)
                                                 <tr data-ligne-id="{{ $ligne->id }}">
-                                                    <td>{{ $ligne->article->reference }}</td>
-                                                    <td>{{ $ligne->article->nom }}</td>
-                                                    <td class="text-end app-fw-bold">{{ number_format((int) $ligne->quantite_demandee, 0, ',', ' ') }}</td>
-                                                    <td><span class="app-badge app-badge-secondary">{{ $ligne->article->uniteMesure->ref ?? 'u' }}</span></td>
+                                                    <td>
+                                                        @if($ligne->article)
+                                                            {{ $ligne->article->reference }}
+                                                        @else
+                                                            <span class="app-badge app-badge-secondary">Prestation</span>
+                                                        @endif
+                                                    </td>
+                                                    <td>{{ $ligne->libelle_ligne }}</td>
+                                                    <td class="text-end app-fw-bold">{{ rtrim(rtrim(number_format((float) $ligne->quantite_demandee, 3, ',', ' '), '0'), ',') }}</td>
+                                                    <td><span class="app-badge app-badge-secondary">{{ $ligne->article?->uniteMesure?->ref ?? ($ligne->article_id ? 'u' : 'Forfait') }}</span></td>
                                                     <td class="text-end">
                                                         <input type="number"
                                                                name="quantite_approuvee[{{ $ligne->id }}]"
                                                                class="app-form-control text-end"
+                                                               lang="en"
+                                                               inputmode="decimal"
                                                                min="0"
-                                                               value="{{ (int) $ligne->quantite_demandee }}"
+                                                               step="0.001"
+                                                               value="{{ rtrim(rtrim(number_format((float) $ligne->quantite_demandee, 3, '.', ''), '0'), '.') ?: '0' }}"
                                                                style="width: 120px; max-width: 100%; display: inline-block;"
                                                                required>
                                                     </td>
@@ -259,7 +297,7 @@
                             
                             <form action="{{ route('demande-approvisionnements.reject', $demandeApprovisionnement) }}" method="POST">
                                 @csrf
-                                <h5 class="app-mb-3">Ou rejeter la demande :</h5>
+                                <h5 class="app-mb-3">Ou refuser la demande :</h5>
                                 <div class="app-form-group app-mb-3">
                                     <label for="motif_rejet" class="app-form-label">
                                         <i class="fas fa-comment-alt me-2"></i>Motif du rejet <span class="text-danger">*</span>
@@ -267,7 +305,7 @@
                                     <textarea name="motif_rejet" id="motif_rejet" class="app-form-control" rows="3" required placeholder="Veuillez indiquer la raison du rejet de cette demande..."></textarea>
                                 </div>
                                 <button type="submit" class="app-btn app-btn-danger">
-                                    <i class="fas fa-times me-2"></i>Rejeter la demande
+                                    <i class="fas fa-times me-2"></i>Refuser la demande
                                 </button>
                             </form>
                         </div>

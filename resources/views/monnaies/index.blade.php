@@ -16,10 +16,14 @@
                 <i class="fas fa-coins me-2"></i>Liste des Monnaies
             </h2>
             <div class="app-card-actions">
+                @if(auth()->user()->hasPermission('monnaies.export.pdf'))
                 <x-export-pdf-button :route="route('liste.export.pdf', 'monnaies')" />
+                @endif
+                @if(auth()->user()->hasPermission('monnaies.create'))
                 <a href="{{ route('monnaies.create') }}" class="app-btn app-btn-primary app-btn-icon">
                     <i class="fas fa-plus"></i> Ajouter une monnaie
                 </a>
+                @endif
             </div>
         </div>
 
@@ -72,6 +76,7 @@
                                         </a>
                                     </li>
                                     <li><hr class="dropdown-divider"></li>
+                                    @if(auth()->user()->hasPermission('monnaies.destroy'))
                                     <li>
                                         <form action="{{ route('monnaies.destroy', $monnaie) }}" method="POST" class="delete-form">
                                             @csrf
@@ -81,6 +86,7 @@
                                             </button>
                                         </form>
                                     </li>
+                                    @endif
                                 </ul>
                             </div>
                         </td>

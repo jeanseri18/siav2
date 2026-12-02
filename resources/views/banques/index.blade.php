@@ -67,7 +67,9 @@
                                 <div class="item-icon">
                                     <i class="fas fa-university text-primary"></i>
                                 </div>
-                                <span><strong>{{ $banque->nom }}</strong></span>
+                                <a href="{{ route('banques.show', $banque) }}" class="app-fw-bold text-decoration-none">
+                                    {{ $banque->nom }}
+                                </a>
                             </div>
                         </td>
                         <td>
@@ -123,6 +125,18 @@
                                     Actions
                                 </button>
                                 <ul class="dropdown-menu">
+                                    @if(auth()->user()->hasPermission('banques.show') || auth()->user()->hasPermission('banques.index'))
+                                    <li>
+                                        <a class="dropdown-item" href="{{ route('banques.show', $banque) }}">
+                                            <i class="fas fa-eye me-2"></i>Voir
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item" href="{{ route('banques.pdf', $banque) }}" target="_blank">
+                                            <i class="fas fa-print me-2"></i>Imprimer / PDF
+                                        </a>
+                                    </li>
+                                    @endif
                                      @if(auth()->user()->hasPermission('banques.edit'))
                                     <li>
                                         <a class="dropdown-item" href="{{ route('banques.edit', $banque) }}">

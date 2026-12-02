@@ -41,7 +41,36 @@ class CategoryController extends Controller
         }
 
         // Sinon, redirection classique
-        return redirect()->route('categories.index')->with('success', 'Categorie created successfully.');
+        return redirect()->route('categories.index')->with('success', 'Catégorie créée avec succès.');
+    }
+
+    public function edit($id)
+    {
+        $category = Categorie::findOrFail($id);
+
+        return view('categories.edit', compact('category'));
+    }
+
+    public function update(Request $request, $id)
+    {
+        $request->validate([
+            'nom' => 'required|string|max:255',
+        ]);
+
+        $category = Categorie::findOrFail($id);
+        $category->update([
+            'nom' => $request->nom,
+        ]);
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'categorie' => $category,
+                'message' => 'Catégorie mise à jour avec succès.',
+            ]);
+        }
+
+        return redirect()->route('categories.index')->with('success', 'Catégorie mise à jour avec succès.');
     }
 
     // Supprimer une catégorie
@@ -50,6 +79,6 @@ class CategoryController extends Controller
         $category = Categorie::findOrFail($id);
         $category->delete();
 
-        return redirect()->route('categories.index')->with('success', 'Categorie deleted successfully.');
+        return redirect()->route('categories.index')->with('success', 'Catégorie supprimée avec succès.');
     }
 }

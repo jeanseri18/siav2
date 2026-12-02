@@ -3,6 +3,8 @@
 /public/build
 /public/hot
 /public/storage
+/public/guide-media/guides/covers
+/public/guide-media/guides/content
 /storage/*.key
 /storage/pail
 /vendor

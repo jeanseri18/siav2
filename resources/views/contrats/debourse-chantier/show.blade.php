@@ -20,14 +20,28 @@
 
                     <h3 class="card-title">Détails du Déboursé Chantier - {{ $parent->ref }}</h3>
 
-                    <div class="card-tools">
-
+                    <div class="card-tools d-flex flex-wrap gap-2">
+                        @if($parent->statut === \App\Models\DebourseChantierParent::STATUT_VALIDE)
+                        <form action="{{ route('contrats.debourse-chantier.deverrouiller', [$contrat, $parent]) }}" method="POST" class="d-inline"
+                              onsubmit="return confirm('Déverrouiller ce déboursé chantier validé pour le modifier et le ressoumettre ?');">
+                            @csrf
+                            <button type="submit" class="btn btn-warning">
+                                <i class="fas fa-unlock"></i> Déverrouiller
+                            </button>
+                        </form>
+                        @endif
+                        @if($parent->statut === \App\Models\DebourseChantierParent::STATUT_BROUILLON)
+                        <form action="{{ route('contrats.debourse-chantier.soumettre', [$contrat, $parent]) }}" method="POST" class="d-inline"
+                              onsubmit="return confirm('Soumettre ce déboursé chantier pour approbation ?');">
+                            @csrf
+                            <button type="submit" class="btn btn-info text-white">
+                                <i class="fas fa-paper-plane"></i> Soumettre
+                            </button>
+                        </form>
+                        @endif
                         <a href="{{ route('contrats.debourse-chantier.index', $contrat) }}" class="btn btn-secondary">
-
                             <i class="fas fa-arrow-left"></i> Retour à la liste
-
                         </a>
-
                     </div>
 
                 </div>
@@ -71,17 +85,15 @@
                             <p>
 
                                 @if($parent->statut === \App\Models\DebourseChantierParent::STATUT_BROUILLON)
-
                                     <span class="badge badge-warning">Brouillon</span>
-
+                                @elseif($parent->statut === \App\Models\DebourseChantierParent::STATUT_SOUMIS)
+                                    <span class="badge badge-info">Soumis</span>
                                 @elseif($parent->statut === \App\Models\DebourseChantierParent::STATUT_VALIDE)
-
                                     <span class="badge badge-success">Validé</span>
-
                                 @elseif($parent->statut === \App\Models\DebourseChantierParent::STATUT_REFUSE)
-
                                     <span class="badge badge-danger">Refusé</span>
-
+                                @else
+                                    <span class="badge badge-secondary">{{ $parent->statut }}</span>
                                 @endif
 
                             </p>
@@ -132,10 +144,13 @@
 
                             <div class="card">
 
-                                <div class="card-header bg-light">
-
+                                <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
                                     <h5 class="card-title mb-0">Structure du DQE - Lignes de déboursé</h5>
-
+                                    @if($parent->statut === \App\Models\DebourseChantierParent::STATUT_BROUILLON)
+                                    <button type="button" class="btn btn-primary btn-sm" id="save-all-drafts-btn">
+                                        <i class="fas fa-save"></i> Enregistrer tout
+                                    </button>
+                                    @endif
                                 </div>
 
                                 <div class="card-body">
@@ -288,28 +303,30 @@
                                                                             {{-- Afficher les lignes de déboursé existantes --}}
 
                                                                             @foreach($lignesDebourseRubrique as $ligneDebourse)
-
-                                                                                <tr>
-
-                                                                                    <td>{{ $ligneDebourse->designation }}</td>
-
-                                                                                    <td>{{ $ligneDebourse->unite }}</td>
-
-                                                                                    <td>{{ number_format($ligneDebourse->quantite, 2, ',', ' ') }}</td>
-
-                                                                                    <td>{{ number_format($ligneDebourse->pu_ht, 2, ',', ' ') }}</td>
-
-                                                                                    <td>{{ number_format($ligneDebourse->montant_ht, 2, ',', ' ') }}</td>
-
-                                                                                    <td>
-
-
-                                                                                        <button type="button" class="btn btn-sm btn-danger delete-ligne-btn" data-ligne-id="{{ $ligneDebourse->id }}">Supprimer</button>
-
+                                                                                <tr class="existing-ligne-row" data-ligne-id="{{ $ligneDebourse->id }}">
+                                                                                    @if($parent->statut === \App\Models\DebourseChantierParent::STATUT_BROUILLON)
+                                                                                    <td><input type="text" class="form-control form-control-sm edit-designation" value="{{ $ligneDebourse->designation }}"></td>
+                                                                                    <td><input type="text" class="form-control form-control-sm edit-unite" value="{{ $ligneDebourse->unite }}"></td>
+                                                                                    <td><input type="number" step="0.0001" min="0" class="form-control form-control-sm edit-qte" value="{{ $ligneDebourse->quantite }}"></td>
+                                                                                    <td><input type="number" step="0.01" min="0" class="form-control form-control-sm edit-pu" value="{{ $ligneDebourse->pu_ht }}"></td>
+                                                                                    <td><input type="number" step="0.01" class="form-control form-control-sm edit-montant" value="{{ $ligneDebourse->montant_ht }}" readonly></td>
+                                                                                    <td class="text-nowrap">
+                                                                                        <button type="button" class="btn btn-sm btn-primary save-ligne-btn" data-ligne-id="{{ $ligneDebourse->id }}" title="Enregistrer">
+                                                                                            <i class="fas fa-save"></i>
+                                                                                        </button>
+                                                                                        <button type="button" class="btn btn-sm btn-danger delete-ligne-btn" data-ligne-id="{{ $ligneDebourse->id }}" title="Supprimer">
+                                                                                            <i class="fas fa-trash"></i>
+                                                                                        </button>
                                                                                     </td>
-
+                                                                                    @else
+                                                                                    <td>{{ $ligneDebourse->designation }}</td>
+                                                                                    <td>{{ $ligneDebourse->unite }}</td>
+                                                                                    <td>{{ number_format($ligneDebourse->quantite, 2, ',', ' ') }}</td>
+                                                                                    <td>{{ number_format($ligneDebourse->pu_ht, 2, ',', ' ') }}</td>
+                                                                                    <td>{{ number_format($ligneDebourse->montant_ht, 2, ',', ' ') }}</td>
+                                                                                    <td></td>
+                                                                                    @endif
                                                                                 </tr>
-
                                                                             @endforeach
 
                                                                         @else
@@ -328,61 +345,39 @@
 
                                                                         
 
-                                                                        {{-- Formulaire d'ajout --}}
-
-                                                                        <tr id="add-form-{{ $rubriqueId }}" style="background-color: #f7f7f7;">
-
-                                                                            <td>
-
-                                                                                <select name="designation_visible" id="designation_{{ $rubriqueId }}" class="form-control form-control-sm article-select" data-rubrique-id="{{ $rubriqueId }}" required>
-
-                                                                                    <option value="">Sélectionner un article</option>
-
-                                                                                    @foreach(\App\Models\Article::with('uniteMesure')->get() as $article)
-
-                                                                                        <option value="{{ $article->nom }}" data-reference="{{ $article->reference }}" data-unite="{{ $article->uniteMesure->nom ?? '' }}" data-prix="{{ $article->prix_unitaire }}">
-
-                                                                                            {{ $article->reference }} - {{ $article->nom }}
-
-                                                                                        </option>
-
-                                                                                    @endforeach
-
-                                                                                </select>
-
+                                                                        @if($parent->statut === \App\Models\DebourseChantierParent::STATUT_BROUILLON)
+                                                                        <tr class="rubrique-draft-zone" data-rubrique-id="{{ $rubriqueId }}">
+                                                                            <td colspan="6" class="p-2" style="background:#f8f9fa;">
+                                                                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                                                                    <strong class="small">Ajouter des lignes matériaux</strong>
+                                                                                    <div class="btn-group btn-group-sm">
+                                                                                        <button type="button" class="btn btn-outline-primary add-draft-ligne-btn" data-rubrique-id="{{ $rubriqueId }}">
+                                                                                            <i class="fas fa-plus"></i> Ligne
+                                                                                        </button>
+                                                                                        <button type="button" class="btn btn-success save-batch-btn" data-rubrique-id="{{ $rubriqueId }}">
+                                                                                            <i class="fas fa-save"></i> Enregistrer le lot
+                                                                                        </button>
+                                                                                    </div>
+                                                                                </div>
+                                                                                <div class="table-responsive">
+                                                                                    <table class="table table-sm mb-0 draft-lignes-table" id="draft-table-{{ $rubriqueId }}">
+                                                                                        <thead>
+                                                                                            <tr>
+                                                                                                <th>Ref. Article</th>
+                                                                                                <th style="min-width:260px;">Désignation Article</th>
+                                                                                                <th>Unité</th>
+                                                                                                <th>Qté</th>
+                                                                                                <th>PU HT</th>
+                                                                                                <th>Montant HT</th>
+                                                                                                <th></th>
+                                                                                            </tr>
+                                                                                        </thead>
+                                                                                        <tbody></tbody>
+                                                                                    </table>
+                                                                                </div>
                                                                             </td>
-
-                                                                            <td>
-
-                                                                                <input type="text" name="unite_visible" id="unite_{{ $rubriqueId }}" class="form-control form-control-sm" placeholder="Unité" required>
-
-                                                                            </td>
-
-                                                                            <td>
-
-                                                                                <input type="number" name="quantite_visible" id="quantite_{{ $rubriqueId }}" class="form-control form-control-sm calculate-input" step="0.01" min="0" data-rubrique-id="{{ $rubriqueId }}" placeholder="Quantité" required>
-
-                                                                            </td>
-
-                                                                            <td>
-
-                                                                                <input type="number" name="pu_ht_visible" id="pu_ht_{{ $rubriqueId }}" class="form-control form-control-sm calculate-input" step="0.01" min="0" data-rubrique-id="{{ $rubriqueId }}" placeholder="PU HT" required>
-
-                                                                            </td>
-
-                                                                            <td>
-
-                                                                                <input type="number" name="montant_ht_visible" id="montant_ht_{{ $rubriqueId }}" class="form-control form-control-sm" step="0.01" readonly placeholder="Montant HT">
-
-                                                                            </td>
-
-                                                                            <td>
-
-                                                                                <button type="button" class="btn btn-sm btn-success save-ligne-btn" data-rubrique-id="{{ $rubriqueId }}">Enregistrer</button>
-
-                                                                            </td>
-
                                                                         </tr>
+                                                                        @endif
 
                                                                     @endif
 
@@ -428,368 +423,287 @@
 
 @endsection
 
-
-
-<hr>
-
-
-<!-- 
-## ⚙️ JavaScript Corrigé (`@section('scripts')`)
-
-
-
-```javascript -->
-
-@yield('scripts')
-
+@push('scripts')
 <script>
+(function () {
+    const csrf = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+    const contratId = {{ (int) $contrat->id }};
+    const parentId = {{ (int) $parent->id }};
+    const searchUrl = {!! json_encode(route('articles.search'), JSON_UNESCAPED_SLASHES) !!};
+    const batchUrl = {!! json_encode(route('contrats.debourse-chantier.lignes.batch', [$contrat->id, $parent->id]), JSON_UNESCAPED_SLASHES) !!};
+    const destroyTpl = {!! json_encode(route('contrats.debourse-chantier.lignes.destroy', [$contrat->id, $parent->id, 0]), JSON_UNESCAPED_SLASHES) !!};
+    const updateTpl = {!! json_encode(route('contrats.debourse-chantier.lignes.update', [$contrat->id, $parent->id, 0]), JSON_UNESCAPED_SLASHES) !!};
 
-    /**
-
-     * Calcule le Montant HT à partir de la Quantité et du Prix Unitaire HT
-
-     * et met à jour les champs VUS.
-
-     */
-
-    function calculateMontantHT(rubriqueId) {
-
-        const quantiteInput = document.getElementById('quantite_' + rubriqueId);
-
-        const puHtInput = document.getElementById('pu_ht_' + rubriqueId);
-
-        const montantHtInputVisible = document.getElementById('montant_ht_' + rubriqueId);
-
-       
-
-        const quantite = parseFloat(quantiteInput.value) || 0;
-
-        const puHt = parseFloat(puHtInput.value) || 0;
-
-        const montantHt = quantite * puHt;
-
-       
-
-        // Mettre à jour le champ visible
-
-        montantHtInputVisible.value = montantHt.toFixed(2);
-
+    function money(v) {
+        return (parseFloat(v) || 0).toFixed(2);
     }
 
-
-
-    /**
-
-     * Initialise les selects d'articles et gère la logique de remplissage des champs (unite, pu_ht).
-
-     * Ceci assure le remplissage de l'Unité et du PU HT DÈS LA SÉLECTION.
-
-     */
-
-    function initializeArticleSelects() {
-
-        document.querySelectorAll('.article-select').forEach(select => {
-
-            const rubriqueId = select.getAttribute('data-rubrique-id');
-
-           
-
-            // Gérer la sélection d'un article avec l'événement change natif
-
-            select.addEventListener('change', function() {
-
-                const selectedOption = this.options[this.selectedIndex];
-
-
-
-                // Récupérer les champs visibles
-
-                const uniteInputVisible = document.getElementById('unite_' + rubriqueId);
-
-                const puHtInputVisible = document.getElementById('pu_ht_' + rubriqueId);
-
-               
-
-                if (this.value === '') {
-
-                    // Si aucun article n'est sélectionné, vider les champs (VUS)
-
-                    uniteInputVisible.value = '';
-
-                    puHtInputVisible.value = '';
-
-                    document.getElementById('quantite_' + rubriqueId).value = '';
-
-                } else {
-
-                    // Sinon, remplir avec les données de l'article (VUS)
-
-                    const unite = selectedOption.getAttribute('data-unite') || '';
-
-                    const prix = selectedOption.getAttribute('data-prix') || 0;
-
-                   
-
-                    // CORRECTION: Ces lignes sont cruciales pour que l'unité se remplisse
-
-                    uniteInputVisible.value = unite;
-
-                    puHtInputVisible.value = prix;
-
-                }
-
-               
-
-                // Recalculer le montant HT (met à jour le champ visible montant_ht)
-
-                calculateMontantHT(rubriqueId);
-
-            });
-
-        });
-
+    function recalcRow(tr) {
+        const q = parseFloat(tr.querySelector('.draft-qte').value) || 0;
+        const p = parseFloat(tr.querySelector('.draft-pu').value) || 0;
+        tr.querySelector('.draft-montant').value = money(q * p);
     }
 
+    function createDraftRow(rubriqueId) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td><input type="text" class="form-control form-control-sm draft-ref" readonly placeholder="Réf."></td>
+            <td>
+                <select class="form-control form-control-sm draft-article" style="width:100%"></select>
+                <input type="hidden" class="draft-designation">
+            </td>
+            <td><input type="text" class="form-control form-control-sm draft-unite" readonly></td>
+            <td><input type="number" step="0.0001" min="0" class="form-control form-control-sm draft-qte" value="1"></td>
+            <td><input type="number" step="0.01" min="0" class="form-control form-control-sm draft-pu"></td>
+            <td><input type="number" step="0.01" class="form-control form-control-sm draft-montant" readonly></td>
+            <td><button type="button" class="btn btn-sm btn-outline-danger remove-draft-btn">&times;</button></td>
+        `;
 
-
-    document.addEventListener('DOMContentLoaded', function() {
-
-       
-
-        // 1. Initialiser les sélecteurs d'articles
-
-        // Timeout maintenu pour être sûr que tout le DOM est prêt, même le Select2/JS
-
-        setTimeout(function() {
-
-            initializeArticleSelects();
-
-        }, 100);
-
-
-
-        // 2. Ajouter les écouteurs d'événements pour le calcul automatique
-
-        document.querySelectorAll('.calculate-input').forEach(input => {
-
-            input.addEventListener('input', function() {
-
-                const rubriqueId = this.getAttribute('data-rubrique-id');
-
-                calculateMontantHT(rubriqueId);
-
-            });
-
-        });
-
-
-
-        // 3. Gestion de la suppression des lignes
-        document.querySelectorAll('.delete-ligne-btn').forEach(button => {
-            button.addEventListener('click', function(event) {
-                event.preventDefault();
-                const ligneId = this.getAttribute('data-ligne-id');
-                
-                if (confirm('Êtes-vous sûr de vouloir supprimer cette ligne ?')) {
-                    // Désactiver le bouton pendant la requête
-                    this.disabled = true;
-                    this.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Suppression...';
-                    
-                    // Construire l'URL correctement avec les paramètres
-                    const url = '{{ route("contrats.debourse-chantier.lignes.destroy", ["contrat_id", "parent_id", "ligne_id"]) }}'
-                        .replace('contrat_id', {{ $contrat->id }})
-                        .replace('parent_id', {{ $parent->id }})
-                        .replace('ligne_id', ligneId);
-                    
-                    // Envoyer la requête de suppression via AJAX
-                    fetch(url, {
-                        method: 'DELETE',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                        }
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success) {
-                            // Afficher un message de succès
-                            toastr.success(data.message);
-                            // Recharger la page pour mettre à jour l'affichage
-                            setTimeout(() => {
-                                window.location.reload();
-                            }, 1000);
-                        } else {
-                            // Afficher les erreurs
-                            toastr.error('Erreur: ' + data.message);
-                            // Réactiver le bouton
-                            this.disabled = false;
-                            this.innerHTML = 'Supprimer';
-                        }
-                    })
-                    .catch(error => {
-                        console.error('Erreur AJAX:', error);
-                        toastr.error('Erreur lors de la suppression. Veuillez réessayer.');
-                        // Réactiver le bouton
-                        this.disabled = false;
-                        this.innerHTML = 'Supprimer';
-                    });
+        const $select = $(tr.querySelector('.draft-article'));
+        $select.select2({
+            width: '100%',
+            placeholder: 'Rechercher une désignation…',
+            allowClear: true,
+            ajax: {
+                url: searchUrl,
+                dataType: 'json',
+                delay: 250,
+                data: function (params) {
+                    return { q: params.term || '', limit: 20 };
+                },
+                processResults: function (data) {
+                    return {
+                        results: (data.results || []).map(function (item) {
+                            return {
+                                id: item.id,
+                                text: item.designation || item.nom || item.text,
+                                article_id: item.id,
+                                reference: item.reference || '',
+                                designation: item.designation || item.nom || '',
+                                unite: item.unite,
+                                prix: item.prix
+                            };
+                        })
+                    };
                 }
+            },
+            templateSelection: function (item) {
+                if (!item || !item.id) return item.text || 'Rechercher une désignation…';
+                return item.designation || item.text || '';
+            }
+        });
+
+        $select.on('select2:select', function (e) {
+            const d = e.params.data;
+            tr.dataset.articleId = d.article_id || d.id || '';
+            tr.querySelector('.draft-ref').value = d.reference || '';
+            tr.querySelector('.draft-designation').value = d.designation || d.text || '';
+            tr.querySelector('.draft-unite').value = d.unite || '';
+            tr.querySelector('.draft-pu').value = d.prix || 0;
+            recalcRow(tr);
+        });
+
+        $select.on('select2:clear', function () {
+            tr.dataset.articleId = '';
+            tr.querySelector('.draft-ref').value = '';
+            tr.querySelector('.draft-designation').value = '';
+            tr.querySelector('.draft-unite').value = '';
+            tr.querySelector('.draft-pu').value = '';
+            tr.querySelector('.draft-montant').value = '';
+        });
+
+        tr.querySelector('.draft-qte').addEventListener('input', () => recalcRow(tr));
+        tr.querySelector('.draft-pu').addEventListener('input', () => recalcRow(tr));
+        tr.querySelector('.remove-draft-btn').addEventListener('click', () => {
+            $select.select2('destroy');
+            tr.remove();
+        });
+
+        return tr;
+    }
+
+    function collectDraftLignes(rubriqueId) {
+        const selector = rubriqueId
+            ? '#draft-table-' + rubriqueId + ' tbody tr'
+            : '.draft-lignes-table tbody tr';
+        const lignes = [];
+
+        document.querySelectorAll(selector).forEach(tr => {
+            const table = tr.closest('.draft-lignes-table');
+            const rid = rubriqueId || (table && table.id ? table.id.replace('draft-table-', '') : null);
+            if (!rid) return;
+
+            const designation = tr.querySelector('.draft-designation').value;
+            const unite = tr.querySelector('.draft-unite').value;
+            const quantite = tr.querySelector('.draft-qte').value;
+            const pu = tr.querySelector('.draft-pu').value;
+            if (!designation || !unite || !quantite || !pu) return;
+
+            lignes.push({
+                rubrique_id: rid,
+                article_id: tr.dataset.articleId || null,
+                reference: tr.querySelector('.draft-ref') ? tr.querySelector('.draft-ref').value : null,
+                designation: designation,
+                unite: unite,
+                quantite: quantite,
+                pu_ht: pu,
+                montant_ht: tr.querySelector('.draft-montant').value
             });
         });
 
-        // 4. Gestion de la soumission AJAX des lignes
+        return lignes;
+    }
+
+    function saveDraftLignes(lignes, button) {
+        if (!lignes.length) {
+            toastr.error('Ajoutez au moins une ligne complète.');
+            return;
+        }
+
+        const original = button ? button.innerHTML : null;
+        if (button) {
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Enregistrement...';
+        }
+
+        document.querySelectorAll('.save-batch-btn, #save-all-drafts-btn').forEach(b => { b.disabled = true; });
+
+        fetch(batchUrl, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': csrf
+            },
+            body: JSON.stringify({ lignes: lignes })
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                toastr.success(data.message);
+                setTimeout(() => window.location.reload(), 700);
+            } else {
+                toastr.error(data.message || 'Erreur');
+                document.querySelectorAll('.save-batch-btn, #save-all-drafts-btn').forEach(b => { b.disabled = false; });
+                if (button && original) button.innerHTML = original;
+            }
+        })
+        .catch(() => {
+            toastr.error('Erreur lors de l\'enregistrement.');
+            document.querySelectorAll('.save-batch-btn, #save-all-drafts-btn').forEach(b => { b.disabled = false; });
+            if (button && original) button.innerHTML = original;
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('.add-draft-ligne-btn').forEach(btn => {
+            btn.addEventListener('click', function () {
+                const rubriqueId = this.dataset.rubriqueId;
+                const tbody = document.querySelector('#draft-table-' + rubriqueId + ' tbody');
+                tbody.appendChild(createDraftRow(rubriqueId));
+            });
+        });
+
+        document.querySelectorAll('.save-batch-btn').forEach(btn => {
+            btn.addEventListener('click', function () {
+                saveDraftLignes(collectDraftLignes(this.dataset.rubriqueId), this);
+            });
+        });
+
+        const saveAllBtn = document.getElementById('save-all-drafts-btn');
+        if (saveAllBtn) {
+            saveAllBtn.addEventListener('click', function () {
+                saveDraftLignes(collectDraftLignes(null), this);
+            });
+        }
+
+        document.querySelectorAll('.existing-ligne-row').forEach(tr => {
+            const recalc = () => {
+                const q = parseFloat(tr.querySelector('.edit-qte')?.value) || 0;
+                const p = parseFloat(tr.querySelector('.edit-pu')?.value) || 0;
+                const montant = tr.querySelector('.edit-montant');
+                if (montant) montant.value = money(q * p);
+            };
+            tr.querySelector('.edit-qte')?.addEventListener('input', recalc);
+            tr.querySelector('.edit-pu')?.addEventListener('input', recalc);
+        });
+
         document.querySelectorAll('.save-ligne-btn').forEach(button => {
-
-            button.addEventListener('click', function() {
-
-                const rubriqueId = this.getAttribute('data-rubrique-id');
-
-               
-
-                // Récupérer les valeurs visibles
-
-                const designationVisible = document.getElementById('designation_' + rubriqueId).value;
-
-                const uniteVisible = document.getElementById('unite_' + rubriqueId).value;
-
-                const quantiteVisible = document.getElementById('quantite_' + rubriqueId).value;
-
-                const puHtVisible = document.getElementById('pu_ht_' + rubriqueId).value;
-
-                const montantHtVisible = document.getElementById('montant_ht_' + rubriqueId).value;
-
-               
-
-                // Préparer les données pour AJAX
-
-                const formData = {
-
-                    rubrique_id: rubriqueId,
-
-                    designation: designationVisible,
-
-                    unite: uniteVisible,
-
-                    quantite: quantiteVisible,
-
-                    pu_ht: puHtVisible,
-
-                    montant_ht: montantHtVisible,
-
-                    _token: document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-
+            button.addEventListener('click', function () {
+                const ligneId = this.dataset.ligneId;
+                const tr = this.closest('tr');
+                const payload = {
+                    designation: tr.querySelector('.edit-designation').value,
+                    unite: tr.querySelector('.edit-unite').value,
+                    quantite: tr.querySelector('.edit-qte').value,
+                    pu_ht: tr.querySelector('.edit-pu').value
                 };
-
-               
-
-                // Validation côté client
-
-                if (!designationVisible || !uniteVisible || !quantiteVisible || !puHtVisible) {
-
-                    toastr.error('Veuillez remplir tous les champs requis.');
-
+                if (!payload.designation || !payload.unite || !payload.quantite || !payload.pu_ht) {
+                    toastr.error('Veuillez remplir tous les champs.');
                     return;
-
                 }
-
-               
-
-                if (parseFloat(quantiteVisible) <= 0 || parseFloat(puHtVisible) <= 0) {
-
-                    toastr.error('La quantité et le prix unitaire doivent être supérieurs à 0.');
-
-                    return;
-
-                }
-
-               
-
-                // Désactiver le bouton pendant la requête
 
                 this.disabled = true;
-
-                this.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Enregistrement...';
-
-               
-
-                // Envoyer les données via AJAX
-                const storeUrl = '{{ route("contrats.debourse-chantier.lignes.store", ["contrat_id", "parent_id"]) }}'
-                    .replace('contrat_id', {{ $contrat->id }})
-                    .replace('parent_id', {{ $parent->id }});
-
-                fetch(storeUrl, {
-
-                    method: 'POST',
-
+                const url = updateTpl.replace(/\/0$/, '/' + ligneId);
+                fetch(url, {
+                    method: 'PUT',
                     headers: {
-
                         'Content-Type': 'application/json',
-
                         'Accept': 'application/json',
-
-                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-
+                        'X-CSRF-TOKEN': csrf
                     },
-
-                    body: JSON.stringify(formData)
-
+                    body: JSON.stringify(payload)
                 })
-
-                .then(response => response.json())
-
+                .then(r => r.json())
                 .then(data => {
-
                     if (data.success) {
-
-                        // Afficher un message de succès
-
                         toastr.success(data.message);
-
-                        // Recharger la page pour afficher la nouvelle ligne après un court délai
-
-                        setTimeout(() => {
-
-                            window.location.reload();
-
-                        }, 1000);
-
+                        setTimeout(() => window.location.reload(), 700);
                     } else {
-
-                        // Afficher les erreurs
-
-                        toastr.error('Erreur: ' + data.message);
-
-                        // Réactiver le bouton
-
+                        toastr.error(data.message || 'Erreur');
                         this.disabled = false;
-
-                        this.innerHTML = 'Enregistrer';
-
                     }
-
                 })
-
-                .catch(error => {
-
-                    console.error('Erreur AJAX:', error);
-
-                    toastr.error('Erreur lors de l\'enregistrement. Veuillez réessayer.');
-
-                    // Réactiver le bouton
-
+                .catch(() => {
+                    toastr.error('Erreur lors de la mise à jour.');
                     this.disabled = false;
-
-                    this.innerHTML = 'Enregistrer';
-
                 });
-
             });
-
         });
 
+        document.querySelectorAll('.delete-ligne-btn').forEach(button => {
+            button.addEventListener('click', function (event) {
+                event.preventDefault();
+                const ligneId = this.getAttribute('data-ligne-id');
+                if (!confirm('Supprimer cette ligne ?')) return;
+
+                this.disabled = true;
+                const url = destroyTpl.replace(/\/0$/, '/' + ligneId);
+
+                fetch(url, {
+                    method: 'DELETE',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrf
+                    }
+                })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success) {
+                        toastr.success(data.message);
+                        setTimeout(() => window.location.reload(), 700);
+                    } else {
+                        toastr.error(data.message || 'Erreur');
+                        this.disabled = false;
+                    }
+                })
+                .catch(() => {
+                    toastr.error('Erreur lors de la suppression.');
+                    this.disabled = false;
+                });
+            });
+        });
     });
-
+})();
 </script>
-
-@endyield
+@endpush

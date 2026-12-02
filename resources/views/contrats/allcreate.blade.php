@@ -88,8 +88,9 @@
                 <div class="row">
                     <div class="col-md-6">
                         <div class="mb-3">
-                            <label for="montant" class="form-label">Montant <span class="text-danger">*</span></label>
-                            <input type="number" class="form-control" id="montant" name="montant" step="0.01" value="{{ old('montant') }}" required>
+                            <label for="montant" class="form-label">Montant</label>
+                            <input type="text" class="form-control" id="montant" value="Calculé depuis le DQE" readonly tabindex="-1">
+                            <div class="form-text">Ce montant est renseigné automatiquement à la validation du DQE. Il n’est pas saisissable.</div>
                         </div>
                     </div>
                     <div class="col-md-6">
@@ -123,6 +124,15 @@
                         <div class="mb-3">
                             <label for="taux_garantie" class="form-label">Taux de garantie (%) <span class="text-danger">*</span></label>
                             <input type="number" class="form-control" id="taux_garantie" name="taux_garantie" step="0.01" value="{{ old('taux_garantie') }}" required>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label for="coef_eloignement" class="form-label">Coefficient d'éloignement (%)</label>
+                            <input type="number" class="form-control" id="coef_eloignement" name="coef_eloignement" step="0.01" min="0" max="100" value="{{ old('coef_eloignement') }}" placeholder="Optionnel — sinon sur le DQE">
                         </div>
                     </div>
                 </div>

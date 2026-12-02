@@ -17,6 +17,16 @@ class DebourseSecController extends Controller
             DB::beginTransaction();
 
             $dqe = DQE::findOrFail($dqeId);
+
+            if (DebourseSecParent::where('dqe_id', $dqe->id)
+                ->where('type', DebourseSecParent::TYPE_PREVISIONNEL)
+                ->exists()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Un déboursé sec prévisionnel existe déjà pour ce DQE.',
+                ], 422);
+            }
+
             $rubriques = $dqe->lignes()->distinct()->pluck('id_rubrique');
             $totalGenere = 0;
 
